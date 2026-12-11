@@ -1,0 +1,19 @@
+# Build artifacts
+bin/
+obj/
+artifacts/
+TestResults/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Backup and temporary CAD files
+*.spearcad.bak
+*.tmp
+
+.fake

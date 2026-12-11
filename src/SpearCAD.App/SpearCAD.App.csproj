@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- SkiaSharp.Views.WPF 3.119.0 ships modern .NET assets for net8.0-windows10.0.19041 and falls back to net462 on unversioned net10.0-windows -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>SpearCAD.App</RootNamespace>
+    <AssemblyName>SpearCAD.App</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SpearCAD.Core\SpearCAD.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" />
+    <PackageReference Include="SkiaSharp.Views.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Resources\Localization\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

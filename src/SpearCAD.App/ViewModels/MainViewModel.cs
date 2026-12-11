@@ -1,0 +1,785 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using SpearCAD.App.Export;
+using SpearCAD.App.Localization;
+using SpearCAD.App.Tools;
+using SpearCAD.Core.Commands;
+using SpearCAD.Core.Document;
+using SpearCAD.Core.Entities;
+using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
+using SpearCAD.Core.Samples;
+using SpearCAD.Core.Serialization;
+
+namespace SpearCAD.App.ViewModels;
+
+/// <summary>
+/// Main MVVM ViewModel coordinating the active <see cref="CadDocument"/>, <see cref="CommandHistoryManager"/>,
+/// layers, drawing/modify/annotation tools, multi-entity selection, drafting aids (F3/F7/F8),
+/// file operations, and trilingual localization.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject
+{
+    private static readonly CadColor[] ExtraLayerPalette =
+    [
+        CadColor.FromRgb(167, 139, 250),
+        CadColor.FromRgb(45, 212, 191),
+        CadColor.FromRgb(251, 146, 60),
+        CadColor.FromRgb(248, 113, 113)
+    ];
+
+    private readonly Dictionary<string, IDrawingTool> _tools;
+    private readonly OffsetTool _offsetTool;
+    private readonly DimensionTool _dimensionTool;
+    private bool _showingLockedWarning;
+    private bool _isSampleDocument;
+    private string? _statusBannerMessage;
+
+    [ObservableProperty]
+    private CadDocument _document;
+
+    [ObservableProperty]
+    private IDrawingTool _activeTool;
+
+    [ObservableProperty]
+    private string _activeToolId = "Select";
+
+    [ObservableProperty]
+    private IReadOnlyList<CadEntity> _selectedEntities = Array.Empty<CadEntity>();
+
+    [ObservableProperty]
+    private bool _isGridSnapEnabled;
+
+    [ObservableProperty]
+    private bool _isOrthoEnabled;
+
+    [ObservableProperty]
+    private bool _isObjectSnapEnabled = true;
+
+    [ObservableProperty]
+    private string _cursorCoordinatesText = "X: 0.00 m, Y: 0.00 m";
+
+    [ObservableProperty]
+    private string _zoomStatusText = "60 px/m";
+
+    [ObservableProperty]
+    private string? _currentFilePath;
+
+    [ObservableProperty]
+    private int _renderVersion;
+
+    public CommandHistoryManager History { get; } = new();
+    public LocalizationService Loc { get; } = new();
+    public ObservableCollection<LayerItemViewModel> Layers { get; } = [];
+
+    public Func<string?>? PromptOpenFile { get; set; }
+    public Func<string, string?>? PromptSaveFile { get; set; }
+    public Func<bool, ExportOptions?>? PromptExportOptions { get; set; }
+    public Func<string, string, string, string?>? PromptExportFile { get; set; }
+    public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
+    public Func<string, double, double>? MeasureTextWorldWidth { get; set; }
+    public Action? RequestCloseWindow { get; set; }
+    public event EventHandler? ZoomExtentsRequested;
+    public event EventHandler? ResetViewRequested;
+
+    public MainViewModel()
+    {
+        _offsetTool = new OffsetTool();
+        _offsetTool.DistanceChanged += (_, _) => OnPropertyChanged(nameof(OffsetDistanceText));
+
+        _dimensionTool = new DimensionTool();
+        _dimensionTool.ModeChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsDimAligned));
+            OnPropertyChanged(nameof(IsDimHorizontal));
+            OnPropertyChanged(nameof(IsDimVertical));
+        };
+
+        _tools = new Dictionary<string, IDrawingTool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Select"] = new SelectTool(),
+            ["Line"] = new LineTool(),
+            ["Rectangle"] = new RectangleTool(),
+            ["Polyline"] = new PolylineTool(),
+            ["Circle"] = new CircleTool(),
+            ["Arc"] = new ArcTool(),
+            ["Move"] = new MoveTool(),
+            ["Copy"] = new CopyTool(),
+            ["Rotate"] = new RotateTool(),
+            ["Mirror"] = new MirrorTool(),
+            ["Offset"] = _offsetTool,
+            ["Trim"] = new TrimTool(),
+            ["Dimension"] = _dimensionTool,
+            ["Text"] = new TextTool()
+        };
+
+        History.HistoryChanged += (_, _) => SyncAfterHistoryChange();
+
+        _document = CadDocument.CreateDefault();
+        _activeTool = _tools["Select"];
+        RebuildLayers();
+    }
+
+    public string WindowTitle
+    {
+        get
+        {
+            string fileName = !string.IsNullOrWhiteSpace(CurrentFilePath)
+                ? Path.GetFileName(CurrentFilePath)
+                : _isSampleDocument
+                    ? Loc["File_SampleF2Title"]
+                    : Loc["File_Untitled"];
+            return $"{Loc["App_Title"]} — {fileName}";
+        }
+    }
+
+    public string ActiveLayerName => Document.ActiveLayerName;
+    public int DocumentEntitiesCount => Document.Entities.Count;
+
+    public bool CanUndo => History.CanUndo;
+    public bool CanRedo => History.CanRedo;
+
+    public bool HasSelectedEntity => SelectedEntities.Count > 0;
+    public bool IsSingleSelection => SelectedEntities.Count == 1;
+    public bool IsMultiSelection => SelectedEntities.Count > 1;
+    public bool IsSelectedTextEntity => SelectedEntity is TextEntity;
+    public CadEntity? SelectedEntity => SelectedEntities.Count == 1 ? SelectedEntities[0] : null;
+
+    public string MultiSelectionText => Loc.Format("Prop_MultipleSelected", SelectedEntities.Count);
+
+    public string ActiveToolPrompt =>
+        _showingLockedWarning
+            ? Loc["Prop_LockedWarning"]
+            : !string.IsNullOrWhiteSpace(_statusBannerMessage)
+                ? _statusBannerMessage
+                : Loc[ActiveTool.StatusPromptKey];
+
+    public string SelectedEntityTypeText => SelectedEntity switch
+    {
+        LineEntity => Loc["Tool_Line"],
+        RectangleEntity => Loc["Tool_Rectangle"],
+        PolylineEntity => Loc["Tool_Polyline"],
+        CircleEntity => Loc["Tool_Circle"],
+        ArcEntity => Loc["Tool_Arc"],
+        DimensionEntity => Loc["Tool_Dimension"],
+        TextEntity => Loc["Tool_Text"],
+        _ => string.Empty
+    };
+
+    public string? SelectedEntityLayerName
+    {
+        get
+        {
+            if (SelectedEntities.Count == 0)
+            {
+                return null;
+            }
+
+            string first = SelectedEntities[0].LayerName;
+            return SelectedEntities.All(e => string.Equals(e.LayerName, first, StringComparison.OrdinalIgnoreCase))
+                ? first
+                : null;
+        }
+        set
+        {
+            if (SelectedEntities.Count == 0 || string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            List<CadEntity> toUpdate = SelectedEntities
+                .Where(e => !string.Equals(e.LayerName, value, StringComparison.Ordinal))
+                .ToList();
+
+            if (toUpdate.Count > 0)
+            {
+                ExecuteCommand(new ChangeEntityLayerCommand(toUpdate, value, "Change Layer"));
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string SelectedEntityDimensionsText => SelectedEntity switch
+    {
+        LineEntity line => string.Format(
+            CultureInfo.InvariantCulture,
+            "L = {0:F2} m\n({1:F2}, {2:F2}) → ({3:F2}, {4:F2})",
+            line.Length, line.Start.X, line.Start.Y, line.End.X, line.End.Y),
+
+        RectangleEntity rect => string.Format(
+            CultureInfo.InvariantCulture,
+            "W = {0:F2} m × H = {1:F2} m\nCorner: ({2:F2}, {3:F2})",
+            rect.Width, rect.Height, rect.Corner.X, rect.Corner.Y),
+
+        PolylineEntity poly => string.Format(
+            CultureInfo.InvariantCulture,
+            "Vertices: {0} ({1})\nTotal L = {2:F2} m",
+            poly.Vertices.Count, poly.IsClosed ? "Closed" : "Open", poly.TotalLength),
+
+        CircleEntity circle => string.Format(
+            CultureInfo.InvariantCulture,
+            "R = {0:F2} m (Ø {1:F2} m)\nCenter: ({2:F2}, {3:F2})",
+            circle.Radius, circle.Diameter, circle.Center.X, circle.Center.Y),
+
+        ArcEntity arc => string.Format(
+            CultureInfo.InvariantCulture,
+            "R = {0:F2} m, Sweep = {1:F1}°\nArc L = {2:F2} m",
+            arc.Radius, GeometryMath.RadiansToDegrees(arc.SweepAngle), arc.ArcLength),
+
+        DimensionEntity dim => string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} ({1})\nP1: ({2:F2}, {3:F2}) → P2: ({4:F2}, {5:F2})",
+            dim.FormattedText, dim.Mode, dim.Point1.X, dim.Point1.Y, dim.Point2.X, dim.Point2.Y),
+
+        TextEntity text => string.Format(
+            CultureInfo.InvariantCulture,
+            "\"{0}\"\nH = {1:F2} m, ∠ {2:F1}°",
+            text.Content, text.TextHeight, GeometryMath.RadiansToDegrees(text.RotationRadians)),
+
+        _ => string.Empty
+    };
+
+    public bool IsSelectTool => ActiveToolId == "Select";
+    public bool IsLineTool => ActiveToolId == "Line";
+    public bool IsRectangleTool => ActiveToolId == "Rectangle";
+    public bool IsPolylineTool => ActiveToolId == "Polyline";
+    public bool IsCircleTool => ActiveToolId == "Circle";
+    public bool IsArcTool => ActiveToolId == "Arc";
+    public bool IsMoveTool => ActiveToolId == "Move";
+    public bool IsCopyTool => ActiveToolId == "Copy";
+    public bool IsRotateTool => ActiveToolId == "Rotate";
+    public bool IsMirrorTool => ActiveToolId == "Mirror";
+    public bool IsOffsetTool => ActiveToolId == "Offset";
+    public bool IsTrimTool => ActiveToolId == "Trim";
+    public bool IsDimensionTool => ActiveToolId == "Dimension";
+    public bool IsTextTool => ActiveToolId == "Text";
+    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool;
+
+    public string OffsetDistanceText
+    {
+        get => _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
+        set
+        {
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                parsed > 1e-4)
+            {
+                _offsetTool.Distance = parsed;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool IsDimAligned => _dimensionTool.Mode == DimensionMode.Aligned;
+    public bool IsDimHorizontal => _dimensionTool.Mode == DimensionMode.Horizontal;
+    public bool IsDimVertical => _dimensionTool.Mode == DimensionMode.Vertical;
+
+    public bool IsEnglish => Loc.CurrentLanguage == "en";
+    public bool IsFrench => Loc.CurrentLanguage == "fr";
+    public bool IsArabic => Loc.CurrentLanguage == "ar";
+
+    partial void OnSelectedEntitiesChanged(IReadOnlyList<CadEntity> value)
+    {
+        NotifySelectionProperties();
+    }
+
+    partial void OnCurrentFilePathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(WindowTitle));
+    }
+
+    partial void OnDocumentChanged(CadDocument value)
+    {
+        RebuildLayers();
+        SelectedEntities = Array.Empty<CadEntity>();
+        OnPropertyChanged(nameof(ActiveLayerName));
+        OnPropertyChanged(nameof(DocumentEntitiesCount));
+        BumpRenderVersion();
+    }
+
+    public void UpdateSelection(IReadOnlyList<CadEntity> entities)
+    {
+        SelectedEntities = entities.Count == 0 ? Array.Empty<CadEntity>() : [.. entities];
+    }
+
+    public void HandleEscape()
+    {
+        _showingLockedWarning = false;
+        _statusBannerMessage = null;
+        SelectedEntities = Array.Empty<CadEntity>();
+        if (!IsSelectTool)
+        {
+            ActiveTool = _tools["Select"];
+            ActiveToolId = "Select";
+            NotifyToolFlags();
+        }
+
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        BumpRenderVersion();
+    }
+
+    public void UpdateCursorWorldPosition(Point2D worldPoint)
+    {
+        CursorCoordinatesText = string.Format(
+            CultureInfo.InvariantCulture,
+            "X: {0:F2} m, Y: {1:F2} m",
+            worldPoint.X,
+            worldPoint.Y);
+    }
+
+    public void UpdateZoomReadout(double pixelsPerMeter)
+    {
+        ZoomStatusText = string.Format(CultureInfo.InvariantCulture, "{0:F0} px/m", pixelsPerMeter);
+    }
+
+    public void OnEntityCommitted()
+    {
+        _showingLockedWarning = false;
+        _statusBannerMessage = null;
+        OnPropertyChanged(nameof(DocumentEntitiesCount));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        NotifySelectionProperties();
+        BumpRenderVersion();
+    }
+
+    public void OnEntityModified()
+    {
+        _statusBannerMessage = null;
+        NotifySelectionProperties();
+    }
+
+    public void OnToolPromptChanged()
+    {
+        _showingLockedWarning = false;
+        _statusBannerMessage = null;
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+    }
+
+    public void OnLockedLayerBlocked()
+    {
+        _showingLockedWarning = true;
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+    }
+
+    public void ExecuteCommand(ICommandAction action)
+    {
+        History.Execute(action);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo()
+    {
+        CancelCurrentTool();
+        History.Undo();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRedo))]
+    private void Redo()
+    {
+        CancelCurrentTool();
+        History.Redo();
+    }
+
+    [RelayCommand]
+    private void SetOffsetPreset(string metersText)
+    {
+        OffsetDistanceText = metersText;
+        BumpRenderVersion();
+    }
+
+    [RelayCommand]
+    private void SetDimensionMode(string modeName)
+    {
+        if (Enum.TryParse(modeName, ignoreCase: true, out DimensionMode mode))
+        {
+            _dimensionTool.Mode = mode;
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand]
+    private void EditSelectedText()
+    {
+        if (SelectedEntity is not TextEntity text || PromptTextInput is null)
+        {
+            return;
+        }
+
+        if (Document.GetEffectiveLayer(text).IsLocked)
+        {
+            OnLockedLayerBlocked();
+            return;
+        }
+
+        var initial = new TextDialogInput(
+            text.Content,
+            text.TextHeight,
+            GeometryMath.RadiansToDegrees(text.RotationRadians));
+
+        TextDialogInput? updated = PromptTextInput(initial);
+        if (updated is null || string.IsNullOrWhiteSpace(updated.Content))
+        {
+            return;
+        }
+
+        CadEntity before = text.Clone();
+        var after = (TextEntity)text.Clone();
+        after.Content = updated.Content;
+        after.TextHeight = updated.TextHeight;
+        after.RotationRadians = GeometryMath.DegreesToRadians(updated.RotationDegrees);
+        after.MeasuredWidthWorld = MeasureTextWorldWidth?.Invoke(updated.Content, updated.TextHeight);
+
+        ExecuteCommand(new UpdateEntitiesCommand([new EntityStateChange(text, before, after)], "Edit Text"));
+    }
+
+    [RelayCommand]
+    private void SelectTool(string toolId)
+    {
+        if (!_tools.TryGetValue(toolId, out IDrawingTool? nextTool))
+        {
+            return;
+        }
+
+        CancelCurrentTool();
+        _showingLockedWarning = false;
+        _statusBannerMessage = null;
+        ActiveTool = nextTool;
+        ActiveToolId = nextTool.ToolId;
+        NotifyToolFlags();
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        BumpRenderVersion();
+    }
+
+    [RelayCommand]
+    private void ToggleGridSnap() => IsGridSnapEnabled = !IsGridSnapEnabled;
+
+    [RelayCommand]
+    private void ToggleOrtho() => IsOrthoEnabled = !IsOrthoEnabled;
+
+    [RelayCommand]
+    private void ToggleObjectSnap() => IsObjectSnapEnabled = !IsObjectSnapEnabled;
+
+    [RelayCommand]
+    private void SelectLayer(LayerItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        Document.ActiveLayerName = item.Name;
+        foreach (LayerItemViewModel layerVm in Layers)
+        {
+            layerVm.IsActive = ReferenceEquals(layerVm, item);
+        }
+
+        _showingLockedWarning = false;
+        OnPropertyChanged(nameof(ActiveLayerName));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        BumpRenderVersion();
+    }
+
+    [RelayCommand]
+    private void AddLayer()
+    {
+        int index = Layers.Count;
+        string name;
+        do
+        {
+            name = $"Layer_{index}";
+            index++;
+        }
+        while (Document.GetLayer(name) is not null);
+
+        CadColor color = ExtraLayerPalette[(Layers.Count - 1) % ExtraLayerPalette.Length];
+        var layer = new CadLayer(name, color, 0.25, LineType.Continuous);
+        ExecuteCommand(new AddLayerCommand(Document, layer, $"Add Layer {name}"));
+    }
+
+    [RelayCommand]
+    private void DeleteSelected()
+    {
+        if (SelectedEntities.Count == 0)
+        {
+            return;
+        }
+
+        var toDelete = new List<CadEntity>();
+        var remaining = new List<CadEntity>();
+        bool anyLocked = false;
+
+        foreach (CadEntity entity in SelectedEntities)
+        {
+            if (Document.GetEffectiveLayer(entity).IsLocked)
+            {
+                anyLocked = true;
+                remaining.Add(entity);
+            }
+            else
+            {
+                toDelete.Add(entity);
+            }
+        }
+
+        if (anyLocked)
+        {
+            OnLockedLayerBlocked();
+        }
+
+        if (toDelete.Count > 0)
+        {
+            SelectedEntities = remaining.Count == 0 ? Array.Empty<CadEntity>() : remaining;
+            ExecuteCommand(new RemoveEntitiesCommand(Document, toDelete, "Delete Selected"));
+        }
+    }
+
+    [RelayCommand]
+    private void ZoomExtents() => ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void ResetView() => ResetViewRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void NewDocument()
+    {
+        CancelCurrentTool();
+        History.Clear();
+        _isSampleDocument = false;
+        _statusBannerMessage = null;
+        Document = CadDocument.CreateDefault();
+        CurrentFilePath = null;
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        ResetViewRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenSampleApartment()
+    {
+        CancelCurrentTool();
+        History.Clear();
+        _isSampleDocument = true;
+        _statusBannerMessage = null;
+        CurrentFilePath = null;
+        Document = SamplePlanGenerator.CreateSmallApartmentF2();
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenDocument()
+    {
+        string? path = PromptOpenFile?.Invoke();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        CancelCurrentTool();
+        History.Clear();
+        _isSampleDocument = false;
+        _statusBannerMessage = null;
+        Document = SpearCadSerializer.LoadFromFile(path);
+        CurrentFilePath = path;
+        ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void SaveDocument()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentFilePath))
+        {
+            SaveDocumentAs();
+            return;
+        }
+
+        SpearCadSerializer.SaveToFile(Document, CurrentFilePath);
+    }
+
+    [RelayCommand]
+    private void SaveDocumentAs()
+    {
+        string suggested = !string.IsNullOrWhiteSpace(CurrentFilePath)
+            ? Path.GetFileName(CurrentFilePath)
+            : _isSampleDocument
+                ? "Apartment_F2.spearcad"
+                : Loc["File_Untitled"];
+
+        string? path = PromptSaveFile?.Invoke(suggested);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        SpearCadSerializer.SaveToFile(Document, path);
+        _isSampleDocument = false;
+        CurrentFilePath = path;
+    }
+
+    [RelayCommand]
+    private void ExportPng()
+    {
+        ExportOptions? options = PromptExportOptions?.Invoke(false) ?? new ExportOptions();
+        if (PromptExportOptions is not null && options is null)
+        {
+            return;
+        }
+
+        string? path = PromptExportFile?.Invoke(Loc["File_PngFilter"], ".png", SuggestExportBaseName() + ".png");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        CadExportService.ExportToPng(Document, path, options);
+        _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+    }
+
+    [RelayCommand]
+    private void ExportSvg()
+    {
+        ExportOptions? options = PromptExportOptions?.Invoke(true) ?? new ExportOptions();
+        if (PromptExportOptions is not null && options is null)
+        {
+            return;
+        }
+
+        string? path = PromptExportFile?.Invoke(Loc["File_SvgFilter"], ".svg", SuggestExportBaseName() + ".svg");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        CadExportService.ExportToSvg(Document, path, options);
+        _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+    }
+
+    [RelayCommand]
+    private void ExitApplication() => RequestCloseWindow?.Invoke();
+
+    private string SuggestExportBaseName()
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentFilePath))
+        {
+            return Path.GetFileNameWithoutExtension(CurrentFilePath);
+        }
+
+        return _isSampleDocument ? "Apartment_F2" : "SpearCAD_Drawing";
+    }
+
+    [RelayCommand]
+    private void SetLanguage(string languageCode)
+    {
+        Loc.SetLanguage(languageCode);
+        OnPropertyChanged(nameof(IsEnglish));
+        OnPropertyChanged(nameof(IsFrench));
+        OnPropertyChanged(nameof(IsArabic));
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(SelectedEntityTypeText));
+        OnPropertyChanged(nameof(MultiSelectionText));
+    }
+
+    private void CancelCurrentTool()
+    {
+        ActiveTool.Cancel(new ToolContext
+        {
+            Document = Document,
+            GetWorldHitTolerance = () => 0.1,
+            GetSelectedEntities = () => SelectedEntities,
+            SetSelection = UpdateSelection,
+            ToggleSelection = _ => { },
+            ClearSelection = () => SelectedEntities = Array.Empty<CadEntity>(),
+            IsShiftDown = () => false,
+            WorldToScreen = p => p,
+            ExecuteCommand = _ => { },
+            CommitEntity = _ => { },
+            NotifyEntityModified = () => { },
+            RequestRedraw = BumpRenderVersion,
+            NotifyPromptChanged = () => { },
+            NotifyLockedLayerBlocked = () => { }
+        });
+    }
+
+    private void OnLayerFlagToggled(CadLayer layer, LayerFlagKind kind, bool oldValue, bool newValue)
+    {
+        ExecuteCommand(new ToggleLayerFlagCommand(layer, kind, oldValue, newValue, $"Toggle {layer.Name} {kind}"));
+    }
+
+    private void SyncAfterHistoryChange()
+    {
+        RebuildLayers();
+
+        if (SelectedEntities.Count > 0)
+        {
+            var presentIds = new HashSet<Guid>(Document.Entities.Select(e => e.Id));
+            List<CadEntity> surviving = SelectedEntities.Where(e => presentIds.Contains(e.Id)).ToList();
+            if (surviving.Count != SelectedEntities.Count)
+            {
+                SelectedEntities = surviving.Count == 0 ? Array.Empty<CadEntity>() : surviving;
+            }
+        }
+
+        OnPropertyChanged(nameof(ActiveLayerName));
+        OnPropertyChanged(nameof(DocumentEntitiesCount));
+        OnPropertyChanged(nameof(CanUndo));
+        OnPropertyChanged(nameof(CanRedo));
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+        NotifySelectionProperties();
+        BumpRenderVersion();
+    }
+
+    private void RebuildLayers()
+    {
+        Layers.Clear();
+        foreach (CadLayer layer in Document.Layers)
+        {
+            var vm = new LayerItemViewModel(layer, OnLayerFlagToggled)
+            {
+                IsActive = string.Equals(layer.Name, Document.ActiveLayerName, StringComparison.OrdinalIgnoreCase)
+            };
+            Layers.Add(vm);
+        }
+    }
+
+    private void BumpRenderVersion() => RenderVersion++;
+
+    private void NotifyToolFlags()
+    {
+        OnPropertyChanged(nameof(IsSelectTool));
+        OnPropertyChanged(nameof(IsLineTool));
+        OnPropertyChanged(nameof(IsRectangleTool));
+        OnPropertyChanged(nameof(IsPolylineTool));
+        OnPropertyChanged(nameof(IsCircleTool));
+        OnPropertyChanged(nameof(IsArcTool));
+        OnPropertyChanged(nameof(IsMoveTool));
+        OnPropertyChanged(nameof(IsCopyTool));
+        OnPropertyChanged(nameof(IsRotateTool));
+        OnPropertyChanged(nameof(IsMirrorTool));
+        OnPropertyChanged(nameof(IsOffsetTool));
+        OnPropertyChanged(nameof(IsTrimTool));
+        OnPropertyChanged(nameof(IsDimensionTool));
+        OnPropertyChanged(nameof(IsTextTool));
+        OnPropertyChanged(nameof(HasContextualOptions));
+    }
+
+    private void NotifySelectionProperties()
+    {
+        OnPropertyChanged(nameof(HasSelectedEntity));
+        OnPropertyChanged(nameof(IsSingleSelection));
+        OnPropertyChanged(nameof(IsMultiSelection));
+        OnPropertyChanged(nameof(IsSelectedTextEntity));
+        OnPropertyChanged(nameof(SelectedEntity));
+        OnPropertyChanged(nameof(MultiSelectionText));
+        OnPropertyChanged(nameof(SelectedEntityTypeText));
+        OnPropertyChanged(nameof(SelectedEntityLayerName));
+        OnPropertyChanged(nameof(SelectedEntityDimensionsText));
+    }
+}

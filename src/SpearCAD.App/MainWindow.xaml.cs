@@ -1,0 +1,223 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Microsoft.Win32;
+using SpearCAD.App.Dialogs;
+using SpearCAD.App.Export;
+using SpearCAD.App.Tools;
+using SpearCAD.App.ViewModels;
+using SpearCAD.Core.Serialization;
+
+namespace SpearCAD.App;
+
+public partial class MainWindow : Window
+{
+    private readonly MainViewModel _viewModel;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        _viewModel = new MainViewModel();
+        DataContext = _viewModel;
+
+        _viewModel.PromptOpenFile = ShowOpenFileDialog;
+        _viewModel.PromptSaveFile = ShowSaveFileDialog;
+        _viewModel.PromptExportOptions = ShowExportOptionsDialog;
+        _viewModel.PromptExportFile = ShowExportFileDialog;
+        _viewModel.PromptTextInput = ShowTextInputDialog;
+        _viewModel.MeasureTextWorldWidth = CanvasViewport.MeasureWorldWidth;
+        _viewModel.RequestCloseWindow = Close;
+        _viewModel.ZoomExtentsRequested += (_, _) => CanvasViewport.ZoomExtents();
+        _viewModel.ResetViewRequested += (_, _) => CanvasViewport.ResetView();
+
+        CanvasViewport.ExecuteCommandHandler = action => _viewModel.ExecuteCommand(action);
+        CanvasViewport.ConfirmMirrorEraseSource = ShowMirrorConfirmDialog;
+        CanvasViewport.PromptTextInput = ShowTextInputDialog;
+
+        CanvasViewport.CursorWorldMoved += (_, worldPt) => _viewModel.UpdateCursorWorldPosition(worldPt);
+        CanvasViewport.ZoomChanged += (_, zoom) => _viewModel.UpdateZoomReadout(zoom);
+        CanvasViewport.SelectionUpdated += (_, entities) => _viewModel.UpdateSelection(entities);
+        CanvasViewport.EntityCommitted += (_, _) => _viewModel.OnEntityCommitted();
+        CanvasViewport.EntityModified += (_, _) => _viewModel.OnEntityModified();
+        CanvasViewport.ToolPromptChanged += (_, _) => _viewModel.OnToolPromptChanged();
+        CanvasViewport.LockedLayerBlocked += (_, _) => _viewModel.OnLockedLayerBlocked();
+        CanvasViewport.DeleteSelectedRequested += (_, _) => _viewModel.DeleteSelectedCommand.Execute(null);
+        CanvasViewport.EscapeRequested += (_, _) => _viewModel.HandleEscape();
+    }
+
+    private TextDialogInput? ShowTextInputDialog(TextDialogInput? initial)
+    {
+        var dialog = new TextInputDialog(_viewModel.Loc, initial) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.ResultInput : null;
+    }
+
+    private bool? ShowMirrorConfirmDialog()
+    {
+        var dialog = new MirrorConfirmDialog(_viewModel.Loc) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.EraseSource : null;
+    }
+
+    private ExportOptions? ShowExportOptionsDialog(bool isSvg)
+    {
+        var dialog = new ExportOptionsDialog(_viewModel.Loc, isSvg) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.ResultOptions : null;
+    }
+
+    private string? ShowExportFileDialog(string filter, string defaultExt, string suggestedFileName)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = filter,
+            DefaultExt = defaultExt,
+            FileName = suggestedFileName,
+            AddExtension = true
+        };
+
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private string? ShowOpenFileDialog()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = _viewModel.Loc["File_DialogFilter"],
+            DefaultExt = SpearCadSerializer.FileExtension
+        };
+
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private string? ShowSaveFileDialog(string suggestedFileName)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Filter = _viewModel.Loc["File_DialogFilter"],
+            DefaultExt = SpearCadSerializer.FileExtension,
+            FileName = suggestedFileName,
+            AddExtension = true
+        };
+
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+        if (ctrl && Keyboard.FocusedElement is not TextBox)
+        {
+            switch (e.Key)
+            {
+                case Key.N:
+                    _viewModel.NewDocumentCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.O:
+                    _viewModel.OpenDocumentCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.S when shift:
+                    _viewModel.SaveDocumentAsCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.S:
+                    _viewModel.SaveDocumentCommand.Execute(null);
+                    e.Handled = true;
+                    return;
+                case Key.Z when !shift:
+                    if (_viewModel.UndoCommand.CanExecute(null))
+                    {
+                        _viewModel.UndoCommand.Execute(null);
+                    }
+                    e.Handled = true;
+                    return;
+                case Key.Y:
+                case Key.Z when shift:
+                    if (_viewModel.RedoCommand.CanExecute(null))
+                    {
+                        _viewModel.RedoCommand.Execute(null);
+                    }
+                    e.Handled = true;
+                    return;
+            }
+        }
+
+        switch (e.Key)
+        {
+            case Key.F2:
+                _viewModel.OpenSampleApartmentCommand.Execute(null);
+                e.Handled = true;
+                return;
+            case Key.F3:
+                _viewModel.ToggleObjectSnapCommand.Execute(null);
+                e.Handled = true;
+                return;
+            case Key.F7:
+                _viewModel.ToggleGridSnapCommand.Execute(null);
+                e.Handled = true;
+                return;
+            case Key.F8:
+                _viewModel.ToggleOrthoCommand.Execute(null);
+                e.Handled = true;
+                return;
+        }
+
+        if (Keyboard.FocusedElement is TextBox or ComboBox)
+        {
+            return;
+        }
+
+        if (CanvasViewport.HandleViewportKeyDown(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (!ctrl && !CanvasViewport.IsTypingDimension)
+        {
+            string? toolId = e.Key switch
+            {
+                Key.L => "Line",
+                Key.R when shift => "Rotate",
+                Key.R => "Rectangle",
+                Key.P => "Polyline",
+                Key.C when shift => "Copy",
+                Key.C => "Circle",
+                Key.A => "Arc",
+                Key.M when shift => "Mirror",
+                Key.M => "Move",
+                Key.O => "Offset",
+                Key.T when shift => "Text",
+                Key.T => "Trim",
+                Key.D => "Dimension",
+                _ => null
+            };
+
+            if (toolId is not null)
+            {
+                _viewModel.SelectToolCommand.Execute(toolId);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        CanvasViewport.HandleViewportKeyUp(e.Key);
+    }
+
+    private void OnWindowPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox or ComboBox)
+        {
+            return;
+        }
+
+        if (CanvasViewport.HandleViewportTextInput(e.Text))
+        {
+            e.Handled = true;
+        }
+    }
+}

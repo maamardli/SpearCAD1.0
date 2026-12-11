@@ -1,0 +1,38 @@
+<Window x:Class="SpearCAD.App.Dialogs.MirrorConfirmDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Loc[Dialog_Mirror_Title]}"
+        Width="370"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPanelBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FlowDirection="{Binding Loc.CurrentFlowDirection}"
+        KeyDown="OnDialogKeyDown">
+    <StackPanel Margin="16">
+        <TextBlock Text="{Binding Loc[Dialog_Mirror_Question]}"
+                   FontSize="13"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,16" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Style="{StaticResource ToolbarButtonStyle}"
+                    Content="{Binding Loc[Dialog_Cancel]}"
+                    IsCancel="True"
+                    MinWidth="76"
+                    Margin="0,0,8,0" />
+            <Button Style="{StaticResource ToolbarButtonStyle}"
+                    Content="{Binding Loc[Dialog_Mirror_Erase]}"
+                    MinWidth="96"
+                    Margin="0,0,8,0"
+                    Click="OnEraseClick" />
+            <Button Style="{StaticResource ToolbarButtonStyle}"
+                    Content="{Binding Loc[Dialog_Mirror_Keep]}"
+                    IsDefault="True"
+                    MinWidth="104"
+                    BorderBrush="{StaticResource AccentBlueBrush}"
+                    Click="OnKeepClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>

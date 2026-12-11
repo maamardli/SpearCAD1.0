@@ -1,0 +1,353 @@
+namespace SpearCAD.Core.Geometry;
+
+/// <summary>
+/// Shared 2D CAD math helpers for distances, angles, and sweep tests.
+/// </summary>
+public static class GeometryMath
+{
+    public const double Epsilon = 1e-9;
+    public const double TwoPi = 2.0 * Math.PI;
+
+    /// <summary>
+    /// Computes the shortest Euclidean distance from <paramref name="point"/> to the line segment [AB].
+    /// </summary>
+    public static double DistancePointToSegment(Point2D point, Point2D a, Point2D b)
+    {
+        Vector2D ab = b - a;
+        double lenSq = ab.LengthSquared;
+        if (lenSq <= 1e-18)
+        {
+            return point.DistanceTo(a);
+        }
+
+        double t = Math.Clamp((point - a).Dot(ab) / lenSq, 0.0, 1.0);
+        Point2D projection = a + ab * t;
+        return point.DistanceTo(projection);
+    }
+
+    /// <summary>Normalizes any angle in radians into the half-open interval [0, 2π).</summary>
+    public static double NormalizeAngle(double radians)
+    {
+        double normalized = radians % TwoPi;
+        if (normalized < 0.0)
+        {
+            normalized += TwoPi;
+        }
+
+        // Guard against tiny negative values rounding up to exactly TwoPi.
+        return normalized >= TwoPi ? 0.0 : normalized;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="angle"/> lies on an arc starting at
+    /// <paramref name="startAngle"/> with signed <paramref name="sweepAngle"/> (radians).
+    /// Supports both positive (CCW) and negative (CW) sweeps across the 0/2π seam.
+    /// </summary>
+    public static bool IsAngleWithinSweep(
+        double angle,
+        double startAngle,
+        double sweepAngle,
+        double toleranceRadians = 1e-9)
+    {
+        if (Math.Abs(sweepAngle) >= TwoPi - toleranceRadians)
+        {
+            return true;
+        }
+
+        if (Math.Abs(sweepAngle) <= toleranceRadians)
+        {
+            double diff = NormalizeAngle(angle - startAngle);
+            return diff <= toleranceRadians || diff >= TwoPi - toleranceRadians;
+        }
+
+        double normStart = NormalizeAngle(startAngle);
+        double normAngle = NormalizeAngle(angle);
+
+        if (sweepAngle > 0.0)
+        {
+            double delta = NormalizeAngle(normAngle - normStart);
+            return delta <= sweepAngle + toleranceRadians || delta >= TwoPi - toleranceRadians;
+        }
+        else
+        {
+            double delta = NormalizeAngle(normStart - normAngle);
+            return delta <= -sweepAngle + toleranceRadians || delta >= TwoPi - toleranceRadians;
+        }
+    }
+
+    public static double RadiansToDegrees(double radians) => radians * (180.0 / Math.PI);
+
+    public static double DegreesToRadians(double degrees) => degrees * (Math.PI / 180.0);
+
+    /// <summary>
+    /// Finds the intersection point between finite line segments [a1, a2] and [b1, b2], if they cross or touch.
+    /// Parallel or collinear overlapping segments return false.
+    /// </summary>
+    public static bool TryIntersectSegments(
+        Point2D a1,
+        Point2D a2,
+        Point2D b1,
+        Point2D b2,
+        out Point2D intersection)
+    {
+        Vector2D r = a2 - a1;
+        Vector2D s = b2 - b1;
+        double denom = r.Cross(s);
+
+        if (Math.Abs(denom) <= 1e-12)
+        {
+            intersection = default;
+            return false;
+        }
+
+        Vector2D diff = b1 - a1;
+        double t = diff.Cross(s) / denom;
+        double u = diff.Cross(r) / denom;
+
+        if (t >= -1e-9 && t <= 1.0 + 1e-9 && u >= -1e-9 && u <= 1.0 + 1e-9)
+        {
+            double clampedT = Math.Clamp(t, 0.0, 1.0);
+            intersection = a1 + r * clampedT;
+            return true;
+        }
+
+        intersection = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns true if finite segment [a, b] lies inside or crosses the boundary of <paramref name="box"/>.
+    /// </summary>
+    public static bool SegmentIntersectsBox(Point2D a, Point2D b, BoundingBox2D box)
+    {
+        if (box.IsEmpty)
+        {
+            return false;
+        }
+
+        if (box.Contains(a) || box.Contains(b))
+        {
+            return true;
+        }
+
+        Point2D bl = new(box.MinX, box.MinY);
+        Point2D br = new(box.MaxX, box.MinY);
+        Point2D tr = new(box.MaxX, box.MaxY);
+        Point2D tl = new(box.MinX, box.MaxY);
+
+        return TryIntersectSegments(a, b, bl, br, out _) ||
+               TryIntersectSegments(a, b, br, tr, out _) ||
+               TryIntersectSegments(a, b, tr, tl, out _) ||
+               TryIntersectSegments(a, b, tl, bl, out _);
+    }
+
+    /// <summary>
+    /// Computes all intersection points (0, 1, or 2) between finite segment [a, b] and a circle.
+    /// </summary>
+    public static IReadOnlyList<Point2D> IntersectSegmentWithCircle(
+        Point2D a,
+        Point2D b,
+        Point2D center,
+        double radius)
+    {
+        if (radius <= 1e-12)
+        {
+            return [];
+        }
+
+        Vector2D d = b - a;
+        double lenSq = d.LengthSquared;
+        if (lenSq <= 1e-18)
+        {
+            return [];
+        }
+
+        Vector2D f = a - center;
+        double cCoeff = f.LengthSquared - radius * radius;
+        double halfB = f.Dot(d);
+        double discriminant = halfB * halfB - lenSq * cCoeff;
+
+        if (discriminant < -1e-9)
+        {
+            return [];
+        }
+
+        var results = new List<Point2D>(2);
+        double clampedDisc = Math.Max(0.0, discriminant);
+        double sqrtDisc = Math.Sqrt(clampedDisc);
+
+        double t1 = (-halfB - sqrtDisc) / lenSq;
+        double t2 = (-halfB + sqrtDisc) / lenSq;
+
+        if (t1 >= -1e-9 && t1 <= 1.0 + 1e-9)
+        {
+            results.Add(a + d * Math.Clamp(t1, 0.0, 1.0));
+        }
+
+        if (Math.Abs(t2 - t1) > 1e-9 && t2 >= -1e-9 && t2 <= 1.0 + 1e-9)
+        {
+            Point2D p2 = a + d * Math.Clamp(t2, 0.0, 1.0);
+            if (results.Count == 0 || !results[0].ApproximatelyEquals(p2, 1e-7))
+            {
+                results.Add(p2);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Computes all intersection points between finite segment [a, b] and a circular arc.
+    /// </summary>
+    public static IReadOnlyList<Point2D> IntersectSegmentWithArc(
+        Point2D a,
+        Point2D b,
+        Point2D center,
+        double radius,
+        double startAngle,
+        double sweepAngle)
+    {
+        IReadOnlyList<Point2D> circleHits = IntersectSegmentWithCircle(a, b, center, radius);
+        if (circleHits.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<Point2D>(circleHits.Count);
+        foreach (Point2D pt in circleHits)
+        {
+            double angle = (pt - center).Angle;
+            if (IsAngleWithinSweep(angle, startAngle, sweepAngle, 1e-6))
+            {
+                results.Add(pt);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Drops a perpendicular from <paramref name="fromPoint"/> onto segment [a, b].
+    /// Returns true if the perpendicular foot lies on the finite segment.
+    /// </summary>
+    public static bool TryGetPerpendicularFootOnSegment(
+        Point2D fromPoint,
+        Point2D a,
+        Point2D b,
+        out Point2D foot)
+    {
+        Vector2D ab = b - a;
+        double lenSq = ab.LengthSquared;
+        if (lenSq <= 1e-18)
+        {
+            foot = default;
+            return false;
+        }
+
+        double t = (fromPoint - a).Dot(ab) / lenSq;
+        if (t >= -1e-9 && t <= 1.0 + 1e-9)
+        {
+            foot = a + ab * Math.Clamp(t, 0.0, 1.0);
+            return true;
+        }
+
+        foot = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the two points on a circle whose tangents are perpendicular to the ray from <paramref name="fromPoint"/>.
+    /// </summary>
+    public static IReadOnlyList<Point2D> GetPerpendicularPointsOnCircle(
+        Point2D fromPoint,
+        Point2D center,
+        double radius)
+    {
+        if (radius <= 1e-9)
+        {
+            return [];
+        }
+
+        Vector2D dir = fromPoint - center;
+        if (dir.Length <= 1e-9)
+        {
+            return [];
+        }
+
+        Vector2D unit = dir.Normalized();
+        return [center + unit * radius, center - unit * radius];
+    }
+
+    /// <summary>
+    /// Locks <paramref name="cursorPoint"/> to the nearest horizontal (0°/180°) or vertical (90°/270°)
+    /// axis passing through <paramref name="basePoint"/>.
+    /// </summary>
+    public static Point2D ApplyOrthoConstraint(Point2D basePoint, Point2D cursorPoint)
+    {
+        double dx = cursorPoint.X - basePoint.X;
+        double dy = cursorPoint.Y - basePoint.Y;
+        return Math.Abs(dx) >= Math.Abs(dy)
+            ? new Point2D(cursorPoint.X, basePoint.Y)
+            : new Point2D(basePoint.X, cursorPoint.Y);
+    }
+
+    /// <summary>
+    /// Finds the intersection of two infinite lines passing through (a1, a2) and (b1, b2).
+    /// Returns false if the lines are parallel or degenerate.
+    /// </summary>
+    public static bool TryIntersectInfiniteLines(
+        Point2D a1,
+        Point2D a2,
+        Point2D b1,
+        Point2D b2,
+        out Point2D intersection)
+    {
+        Vector2D r = a2 - a1;
+        Vector2D s = b2 - b1;
+        double denom = r.Cross(s);
+
+        if (Math.Abs(denom) <= 1e-12)
+        {
+            intersection = default;
+            return false;
+        }
+
+        double t = (b1 - a1).Cross(s) / denom;
+        intersection = a1 + r * t;
+        return true;
+    }
+
+    /// <summary>
+    /// Rotates <paramref name="point"/> counter-clockwise around <paramref name="center"/> by <paramref name="angleRadians"/>.
+    /// </summary>
+    public static Point2D RotatePoint(Point2D point, Point2D center, double angleRadians) =>
+        center + (point - center).Rotate(angleRadians);
+
+    /// <summary>
+    /// Reflects <paramref name="point"/> across the line defined by <paramref name="axisStart"/> and <paramref name="axisEnd"/>.
+    /// </summary>
+    public static Point2D MirrorPoint(Point2D point, Point2D axisStart, Point2D axisEnd)
+    {
+        Vector2D axis = axisEnd - axisStart;
+        if (axis.LengthSquared <= 1e-18)
+        {
+            return point;
+        }
+
+        Vector2D unit = axis.Normalized();
+        Vector2D offset = point - axisStart;
+        Point2D projection = axisStart + unit * offset.Dot(unit);
+        return new Point2D(2.0 * projection.X - point.X, 2.0 * projection.Y - point.Y);
+    }
+
+    /// <summary>
+    /// Projects <paramref name="point"/> onto the infinite line through [a, b] and returns the normalized
+    /// scalar parameter t (where t = 0 at a and t = 1 at b).
+    /// </summary>
+    public static double ProjectParameterOnSegment(Point2D point, Point2D a, Point2D b)
+    {
+        Vector2D ab = b - a;
+        double lenSq = ab.LengthSquared;
+        return lenSq <= 1e-18 ? 0.0 : (point - a).Dot(ab) / lenSq;
+    }
+}
