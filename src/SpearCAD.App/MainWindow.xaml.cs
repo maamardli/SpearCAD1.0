@@ -26,10 +26,13 @@ public partial class MainWindow : Window
         _viewModel.PromptExportOptions = ShowExportOptionsDialog;
         _viewModel.PromptExportFile = ShowExportFileDialog;
         _viewModel.PromptTextInput = ShowTextInputDialog;
+        _viewModel.ShowErrorMessage = (title, message) =>
+            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         _viewModel.MeasureTextWorldWidth = CanvasViewport.MeasureWorldWidth;
         _viewModel.RequestCloseWindow = Close;
         _viewModel.ZoomExtentsRequested += (_, _) => CanvasViewport.ZoomExtents();
         _viewModel.ResetViewRequested += (_, _) => CanvasViewport.ResetView();
+        Closed += (_, _) => CanvasViewport.DisposeRenderer();
 
         CanvasViewport.ExecuteCommandHandler = action => _viewModel.ExecuteCommand(action);
         CanvasViewport.ConfirmMirrorEraseSource = ShowMirrorConfirmDialog;

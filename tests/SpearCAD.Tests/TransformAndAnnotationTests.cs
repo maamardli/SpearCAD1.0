@@ -114,4 +114,49 @@ public class TransformAndAnnotationTests
         Assert.Equal("Salon", loadedFrench.Content);
         Assert.Equal(Math.PI * 0.5, loadedFrench.RotationRadians, 6);
     }
+
+    [Fact]
+    public void GeometryTransformEngine_RotateDimensionEntity_UpdatesModeAndPreservesMeasuredDistance()
+    {
+        var horizontal = new DimensionEntity(
+            new Point2D(0, 0),
+            new Point2D(4, 0),
+            new Point2D(2, -0.5),
+            DimensionMode.Horizontal)
+        {
+            LayerName = "Dimensions"
+        };
+
+        var rot90 = Assert.IsType<DimensionEntity>(
+            GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI * 0.5));
+        Assert.Equal(DimensionMode.Vertical, rot90.Mode);
+        Assert.Equal(4.0, rot90.MeasuredDistance, 6);
+        Assert.Equal("4.00 m", rot90.FormattedText);
+
+        var rot180 = Assert.IsType<DimensionEntity>(
+            GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI));
+        Assert.Equal(DimensionMode.Horizontal, rot180.Mode);
+        Assert.Equal(4.0, rot180.MeasuredDistance, 6);
+
+        var rot270 = Assert.IsType<DimensionEntity>(
+            GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI * 1.5));
+        Assert.Equal(DimensionMode.Vertical, rot270.Mode);
+        Assert.Equal(4.0, rot270.MeasuredDistance, 6);
+
+        var rot45 = Assert.IsType<DimensionEntity>(
+            GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI * 0.25));
+        Assert.Equal(DimensionMode.Aligned, rot45.Mode);
+        Assert.Equal(4.0, rot45.MeasuredDistance, 6);
+        Assert.Equal("4.00 m", rot45.FormattedText);
+
+        var vertical = new DimensionEntity(
+            new Point2D(0, 0),
+            new Point2D(0, 3),
+            new Point2D(0.5, 1.5),
+            DimensionMode.Vertical);
+        var vertRot90 = Assert.IsType<DimensionEntity>(
+            GeometryTransformEngine.Rotate(vertical, Point2D.Zero, Math.PI * 0.5));
+        Assert.Equal(DimensionMode.Horizontal, vertRot90.Mode);
+        Assert.Equal(3.0, vertRot90.MeasuredDistance, 6);
+    }
 }

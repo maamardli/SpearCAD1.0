@@ -6,7 +6,7 @@ using SpearCAD.Core.Layers;
 namespace SpearCAD.Core.Modify;
 
 /// <summary>
-/// Result of trimming a <see cref="LineEntity"/> or <see cref="RectangleEntity"/> edge
+/// Result of trimming a <see cref="LineEntity"/>, <see cref="RectangleEntity"/>, or <see cref="PolylineEntity"/> edge
 /// between intersections with other drawing geometry.
 /// </summary>
 public sealed record TrimResult(
@@ -16,7 +16,7 @@ public sealed record TrimResult(
     IReadOnlyList<CadEntity> ReplacementEntities);
 
 /// <summary>
-/// Splits a Line or Rectangle edge at intersections with visible document geometry
+/// Splits a Line, Rectangle, or Polyline edge at intersections with visible document geometry
 /// to cut openings for doors, windows, and clean wall junctions.
 /// </summary>
 public static class TrimEngine
@@ -51,6 +51,13 @@ public static class TrimEngine
 
             case RectangleEntity rect:
                 if (!TryExtractClickedRectangleEdge(rect, clickWorldPoint, worldTolerance, out segA, out segB, untouchedEdges))
+                {
+                    return false;
+                }
+                break;
+
+            case PolylineEntity poly:
+                if (!TryExtractClickedPolylineSegment(poly, clickWorldPoint, worldTolerance, out segA, out segB, untouchedEdges))
                 {
                     return false;
                 }
@@ -108,7 +115,7 @@ public static class TrimEngine
         for (int i = document.Entities.Count - 1; i >= 0; i--)
         {
             CadEntity entity = document.Entities[i];
-            if (entity is not (LineEntity or RectangleEntity))
+            if (entity is not (LineEntity or RectangleEntity or PolylineEntity))
             {
                 continue;
             }
@@ -172,6 +179,66 @@ public static class TrimEngine
             if (i != bestIndex)
             {
                 untouchedEdges.Add(CreateSubSegment(edges[i].A, edges[i].B, rect));
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryExtractClickedPolylineSegment(
+        PolylineEntity poly,
+        Point2D clickWorldPoint,
+        double worldTolerance,
+        out Point2D targetA,
+        out Point2D targetB,
+        List<LineEntity> untouchedEdges)
+    {
+        if (poly.Vertices.Count < 2)
+        {
+            targetA = default;
+            targetB = default;
+            return false;
+        }
+
+        var segments = new List<(Point2D A, Point2D B)>(poly.SegmentCount);
+        for (int i = 0; i < poly.Vertices.Count - 1; i++)
+        {
+            segments.Add((poly.Vertices[i], poly.Vertices[i + 1]));
+        }
+
+        if (poly.IsClosed && poly.Vertices.Count >= 3)
+        {
+            segments.Add((poly.Vertices[^1], poly.Vertices[0]));
+        }
+
+        int bestIndex = -1;
+        double bestDistance = double.PositiveInfinity;
+
+        for (int i = 0; i < segments.Count; i++)
+        {
+            double d = GeometryMath.DistancePointToSegment(clickWorldPoint, segments[i].A, segments[i].B);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                bestIndex = i;
+            }
+        }
+
+        if (bestIndex < 0 || bestDistance > worldTolerance)
+        {
+            targetA = default;
+            targetB = default;
+            return false;
+        }
+
+        targetA = segments[bestIndex].A;
+        targetB = segments[bestIndex].B;
+
+        for (int i = 0; i < segments.Count; i++)
+        {
+            if (i != bestIndex && segments[i].A.DistanceTo(segments[i].B) > 1e-9)
+            {
+                untouchedEdges.Add(CreateSubSegment(segments[i].A, segments[i].B, poly));
             }
         }
 

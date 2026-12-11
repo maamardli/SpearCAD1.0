@@ -13,6 +13,8 @@ public sealed class LayerItemViewModel : ObservableObject
 {
     private readonly Action<CadLayer, LayerFlagKind, bool, bool> _onFlagToggled;
     private bool _isActive;
+    private SolidColorBrush? _swatchBrush;
+    private CadColor _cachedColor;
 
     public LayerItemViewModel(CadLayer layer, Action<CadLayer, LayerFlagKind, bool, bool> onFlagToggled)
     {
@@ -31,7 +33,15 @@ public sealed class LayerItemViewModel : ObservableObject
         get
         {
             CadColor c = Model.Color;
-            return new SolidColorBrush(Color.FromArgb(c.A, c.R, c.G, c.B));
+            if (_swatchBrush is null || _cachedColor != c)
+            {
+                var brush = new SolidColorBrush(Color.FromArgb(c.A, c.R, c.G, c.B));
+                brush.Freeze();
+                _swatchBrush = brush;
+                _cachedColor = c;
+            }
+
+            return _swatchBrush;
         }
     }
 
@@ -71,5 +81,6 @@ public sealed class LayerItemViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(IsLocked));
+        OnPropertyChanged(nameof(SwatchBrush));
     }
 }

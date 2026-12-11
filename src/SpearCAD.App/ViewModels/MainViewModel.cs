@@ -81,6 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<string, string, string, string?>? PromptExportFile { get; set; }
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
     public Func<string, double, double>? MeasureTextWorldWidth { get; set; }
+    public Action<string, string>? ShowErrorMessage { get; set; }
     public Action? RequestCloseWindow { get; set; }
     public event EventHandler? ZoomExtentsRequested;
     public event EventHandler? ResetViewRequested;
@@ -211,28 +212,32 @@ public sealed partial class MainViewModel : ObservableObject
 
         RectangleEntity rect => string.Format(
             CultureInfo.InvariantCulture,
-            "W = {0:F2} m × H = {1:F2} m\nCorner: ({2:F2}, {3:F2})",
-            rect.Width, rect.Height, rect.Corner.X, rect.Corner.Y),
+            "W = {0:F2} m × H = {1:F2} m\n{2}: ({3:F2}, {4:F2})",
+            rect.Width, rect.Height, Loc["Prop_Corner"], rect.Corner.X, rect.Corner.Y),
 
         PolylineEntity poly => string.Format(
             CultureInfo.InvariantCulture,
-            "Vertices: {0} ({1})\nTotal L = {2:F2} m",
-            poly.Vertices.Count, poly.IsClosed ? "Closed" : "Open", poly.TotalLength),
+            "{0}: {1} ({2})\n{3} = {4:F2} m",
+            Loc["Prop_Vertices"],
+            poly.Vertices.Count,
+            Loc[poly.IsClosed ? "Prop_Closed" : "Prop_Open"],
+            Loc["Prop_TotalLength"],
+            poly.TotalLength),
 
         CircleEntity circle => string.Format(
             CultureInfo.InvariantCulture,
-            "R = {0:F2} m (Ø {1:F2} m)\nCenter: ({2:F2}, {3:F2})",
-            circle.Radius, circle.Diameter, circle.Center.X, circle.Center.Y),
+            "R = {0:F2} m (Ø {1:F2} m)\n{2}: ({3:F2}, {4:F2})",
+            circle.Radius, circle.Diameter, Loc["Prop_Center"], circle.Center.X, circle.Center.Y),
 
         ArcEntity arc => string.Format(
             CultureInfo.InvariantCulture,
-            "R = {0:F2} m, Sweep = {1:F1}°\nArc L = {2:F2} m",
-            arc.Radius, GeometryMath.RadiansToDegrees(arc.SweepAngle), arc.ArcLength),
+            "R = {0:F2} m, {1} = {2:F1}°\n{3} = {4:F2} m",
+            arc.Radius, Loc["Prop_Sweep"], GeometryMath.RadiansToDegrees(arc.SweepAngle), Loc["Prop_ArcLength"], arc.ArcLength),
 
         DimensionEntity dim => string.Format(
             CultureInfo.InvariantCulture,
             "{0} ({1})\nP1: ({2:F2}, {3:F2}) → P2: ({4:F2}, {5:F2})",
-            dim.FormattedText, dim.Mode, dim.Point1.X, dim.Point1.Y, dim.Point2.X, dim.Point2.Y),
+            dim.FormattedText, LocalizeDimensionMode(dim.Mode), dim.Point1.X, dim.Point1.Y, dim.Point2.X, dim.Point2.Y),
 
         TextEntity text => string.Format(
             CultureInfo.InvariantCulture,
@@ -240,6 +245,13 @@ public sealed partial class MainViewModel : ObservableObject
             text.Content, text.TextHeight, GeometryMath.RadiansToDegrees(text.RotationRadians)),
 
         _ => string.Empty
+    };
+
+    private string LocalizeDimensionMode(DimensionMode mode) => mode switch
+    {
+        DimensionMode.Horizontal => Loc["Opt_DimHorizontal"],
+        DimensionMode.Vertical => Loc["Opt_DimVertical"],
+        _ => Loc["Opt_DimAligned"]
     };
 
     public bool IsSelectTool => ActiveToolId == "Select";
@@ -579,13 +591,22 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        CancelCurrentTool();
-        History.Clear();
-        _isSampleDocument = false;
-        _statusBannerMessage = null;
-        Document = SpearCadSerializer.LoadFromFile(path);
-        CurrentFilePath = path;
-        ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            CadDocument loaded = SpearCadSerializer.LoadFromFile(path);
+            CancelCurrentTool();
+            History.Clear();
+            _isSampleDocument = false;
+            _statusBannerMessage = null;
+            Document = loaded;
+            CurrentFilePath = path;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_OpenFailed", ex);
+        }
     }
 
     [RelayCommand]
@@ -597,7 +618,16 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        SpearCadSerializer.SaveToFile(Document, CurrentFilePath);
+        try
+        {
+            SpearCadSerializer.SaveToFile(Document, CurrentFilePath);
+            _statusBannerMessage = null;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_SaveFailed", ex);
+        }
     }
 
     [RelayCommand]
@@ -615,49 +645,74 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        SpearCadSerializer.SaveToFile(Document, path);
-        _isSampleDocument = false;
-        CurrentFilePath = path;
+        try
+        {
+            SpearCadSerializer.SaveToFile(Document, path);
+            _isSampleDocument = false;
+            _statusBannerMessage = null;
+            CurrentFilePath = path;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_SaveFailed", ex);
+        }
     }
 
     [RelayCommand]
-    private void ExportPng()
+    private void ExportPng() =>
+        ExportDocument(isSvg: false, "File_PngFilter", ".png", CadExportService.ExportToPng);
+
+    [RelayCommand]
+    private void ExportSvg() =>
+        ExportDocument(isSvg: true, "File_SvgFilter", ".svg", CadExportService.ExportToSvg);
+
+    private void ExportDocument(
+        bool isSvg,
+        string filterKey,
+        string extension,
+        Action<CadDocument, string, ExportOptions> exporter)
     {
-        ExportOptions? options = PromptExportOptions?.Invoke(false) ?? new ExportOptions();
-        if (PromptExportOptions is not null && options is null)
+        ExportOptions options;
+        if (PromptExportOptions is not null)
         {
-            return;
+            ExportOptions? prompted = PromptExportOptions(isSvg);
+            if (prompted is null)
+            {
+                return;
+            }
+
+            options = prompted;
+        }
+        else
+        {
+            options = new ExportOptions();
         }
 
-        string? path = PromptExportFile?.Invoke(Loc["File_PngFilter"], ".png", SuggestExportBaseName() + ".png");
+        string? path = PromptExportFile?.Invoke(Loc[filterKey], extension, SuggestExportBaseName() + extension);
         if (string.IsNullOrWhiteSpace(path))
         {
             return;
         }
 
-        CadExportService.ExportToPng(Document, path, options);
-        _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
-        OnPropertyChanged(nameof(ActiveToolPrompt));
+        try
+        {
+            exporter(Document, path, options);
+            _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_ExportFailed", ex);
+        }
     }
 
-    [RelayCommand]
-    private void ExportSvg()
+    private void ReportOperationError(string resourceKey, Exception ex)
     {
-        ExportOptions? options = PromptExportOptions?.Invoke(true) ?? new ExportOptions();
-        if (PromptExportOptions is not null && options is null)
-        {
-            return;
-        }
-
-        string? path = PromptExportFile?.Invoke(Loc["File_SvgFilter"], ".svg", SuggestExportBaseName() + ".svg");
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        CadExportService.ExportToSvg(Document, path, options);
-        _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+        string message = Loc.Format(resourceKey, ex.Message);
+        _statusBannerMessage = message;
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        ShowErrorMessage?.Invoke(Loc["Error_DialogTitle"], message);
     }
 
     [RelayCommand]
@@ -683,6 +738,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(ActiveToolPrompt));
         OnPropertyChanged(nameof(SelectedEntityTypeText));
+        OnPropertyChanged(nameof(SelectedEntityDimensionsText));
         OnPropertyChanged(nameof(MultiSelectionText));
     }
 

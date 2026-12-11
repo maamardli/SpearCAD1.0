@@ -7,7 +7,7 @@ namespace SpearCAD.App.Tools;
 
 /// <summary>
 /// Interactive Trim tool: hover highlights the exact cut segment in red, and clicking splits
-/// Lines or Rectangles (auto-converting a Rectangle into 4 LineEntities) to create door/window openings.
+/// Lines, Rectangles, or Polylines (auto-converting multi-segment shapes into LineEntities) to create door/window openings.
 /// </summary>
 public sealed class TrimTool : IDrawingTool
 {

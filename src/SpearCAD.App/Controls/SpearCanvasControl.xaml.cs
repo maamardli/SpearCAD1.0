@@ -31,7 +31,7 @@ public partial class SpearCanvasControl : UserControl
     private static readonly SolidColorBrush ActiveTypingBorderBrush = new(Color.FromRgb(0x38, 0xBD, 0xF8));
 
     private readonly ViewportCamera _camera = new();
-    private readonly CadCanvasRenderer _renderer = new();
+    private CadCanvasRenderer? _renderer;
     private bool _hasInitializedCamera;
     private bool _isPanning;
     private bool _isSpaceHeld;
@@ -159,7 +159,6 @@ public partial class SpearCanvasControl : UserControl
         InitializeComponent();
 
         Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
         SizeChanged += OnControlSizeChanged;
         MouseDown += OnCanvasMouseDown;
         MouseMove += OnCanvasMouseMove;
@@ -206,7 +205,15 @@ public partial class SpearCanvasControl : UserControl
     }
 
     public double MeasureWorldWidth(string text, double textHeightWorld) =>
-        _renderer.MeasureWorldWidth(text, textHeightWorld);
+        GetRenderer().MeasureWorldWidth(text, textHeightWorld);
+
+    public void DisposeRenderer()
+    {
+        _renderer?.Dispose();
+        _renderer = null;
+    }
+
+    private CadCanvasRenderer GetRenderer() => _renderer ??= new CadCanvasRenderer();
 
     private static void OnVisualStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -231,11 +238,6 @@ public partial class SpearCanvasControl : UserControl
         InitializeCameraIfReady();
         ZoomChanged?.Invoke(this, _camera.Zoom);
         RequestRedraw();
-    }
-
-    private void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        _renderer.Dispose();
     }
 
     private void OnControlSizeChanged(object sender, SizeChangedEventArgs e)
@@ -274,7 +276,7 @@ public partial class SpearCanvasControl : UserControl
         CadDocument doc = Document ?? CadDocument.CreateDefault();
         string? snapLabel = _activeSnap is SnapResult snap ? GetSnapLabel(snap.Type) : null;
 
-        _renderer.Render(
+        GetRenderer().Render(
             canvas,
             widthDip,
             heightDip,
@@ -429,13 +431,6 @@ public partial class SpearCanvasControl : UserControl
 
     public bool HandleViewportKeyDown(Key key)
     {
-        if (key == Key.Space)
-        {
-            _isSpaceHeld = true;
-            Cursor = Cursors.Hand;
-            return true;
-        }
-
         if (key == Key.Escape)
         {
             ClearDynamicInput();
@@ -471,9 +466,23 @@ public partial class SpearCanvasControl : UserControl
                 TryCommitTypedDimension();
                 return true;
             }
+
+            if (key == Key.Delete)
+            {
+                return true;
+            }
+
+            return false;
         }
 
-        if (key == Key.Z && !_isTypingDimension)
+        if (key == Key.Space)
+        {
+            _isSpaceHeld = true;
+            Cursor = Cursors.Hand;
+            return true;
+        }
+
+        if (key == Key.Z)
         {
             ZoomExtents();
             return true;
@@ -496,7 +505,7 @@ public partial class SpearCanvasControl : UserControl
 
     public void HandleViewportKeyUp(Key key)
     {
-        if (key == Key.Space)
+        if (key == Key.Space && _isSpaceHeld)
         {
             _isSpaceHeld = false;
             if (!_isPanning)
@@ -533,6 +542,11 @@ public partial class SpearCanvasControl : UserControl
 
         if (acceptedAny)
         {
+            if (!IsFocused)
+            {
+                Focus();
+            }
+
             UpdateDynamicInputOverlay();
         }
 
@@ -839,7 +853,7 @@ public partial class SpearCanvasControl : UserControl
         NotifyLockedLayerBlocked = () => LockedLayerBlocked?.Invoke(this, EventArgs.Empty),
         ConfirmMirrorEraseSource = () => ConfirmMirrorEraseSource?.Invoke(),
         PromptTextInput = initial => PromptTextInput?.Invoke(initial),
-        MeasureTextWorldWidth = _renderer.MeasureWorldWidth
+        MeasureTextWorldWidth = MeasureWorldWidth
     };
 
     private static Point2D ToPoint2D(Point wpfPoint) => new(wpfPoint.X, wpfPoint.Y);

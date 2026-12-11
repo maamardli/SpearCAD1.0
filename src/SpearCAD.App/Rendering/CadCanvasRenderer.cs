@@ -49,11 +49,25 @@ public sealed class CadCanvasRenderer : IDisposable
     private readonly SKPaint _strokePaint;
     private readonly SKPaint _fillPaint;
     private readonly SKPaint _textPaint;
+    private readonly SKPathEffect _dashedEffect;
+    private readonly SKPathEffect _centerEffect;
+    private readonly SKPathEffect _crossingDashEffect;
+    private readonly SKPathEffect _guideDashEffect;
+    private readonly SKPathEffect _previewDashEffect;
+    private readonly SKPathEffect _textBoxDashEffect;
+    private bool _disposed;
 
     public CadCanvasRenderer()
     {
         _textShaper = new TextShapingService();
         _labelFont = new SKFont(_textShaper.Typeface, 12f) { Subpixel = true };
+
+        _dashedEffect = SKPathEffect.CreateDash([8f, 5f], 0f);
+        _centerEffect = SKPathEffect.CreateDash([14f, 4f, 3f, 4f], 0f);
+        _crossingDashEffect = SKPathEffect.CreateDash([6f, 4f], 0f);
+        _guideDashEffect = SKPathEffect.CreateDash([4f, 4f], 0f);
+        _previewDashEffect = SKPathEffect.CreateDash([7f, 4f], 0f);
+        _textBoxDashEffect = SKPathEffect.CreateDash([4f, 3f], 0f);
 
         _strokePaint = new SKPaint
         {
@@ -314,13 +328,11 @@ public sealed class CadCanvasRenderer : IDisposable
 
             _strokePaint.Color = new SKColor(resolvedColor.R, resolvedColor.G, resolvedColor.B, resolvedColor.A);
             _strokePaint.StrokeWidth = (float)Math.Clamp(layer.LineWeight * 5.0, 1.0, 4.0);
-            using SKPathEffect? dashEffect = CreateDashEffect(layer.LineType);
-            _strokePaint.PathEffect = dashEffect;
+            _strokePaint.PathEffect = GetDashEffect(layer.LineType);
 
             DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: true);
+            _strokePaint.PathEffect = null;
         }
-
-        _strokePaint.PathEffect = null;
     }
 
     private static CadColor ResolveEntityColor(CadEntity entity, CadLayer layer, bool whiteBackground)
@@ -380,10 +392,9 @@ public sealed class CadCanvasRenderer : IDisposable
             _fillPaint.Color = CrossingFillColor;
             canvas.DrawRect(rect, _fillPaint);
 
-            using var dash = SKPathEffect.CreateDash([6f, 4f], 0f);
             _strokePaint.Color = CrossingBorderColor;
             _strokePaint.StrokeWidth = 1.5f;
-            _strokePaint.PathEffect = dash;
+            _strokePaint.PathEffect = _crossingDashEffect;
             canvas.DrawRect(rect, _strokePaint);
             _strokePaint.PathEffect = null;
         }
@@ -397,10 +408,9 @@ public sealed class CadCanvasRenderer : IDisposable
     {
         if (activeTool.ConstructionGuides.Count > 0)
         {
-            using var guideEffect = SKPathEffect.CreateDash([4f, 4f], 0f);
             _strokePaint.Color = GuideColor;
             _strokePaint.StrokeWidth = 1f;
-            _strokePaint.PathEffect = guideEffect;
+            _strokePaint.PathEffect = _guideDashEffect;
 
             foreach ((Point2D a, Point2D b) in activeTool.ConstructionGuides)
             {
@@ -408,18 +418,20 @@ public sealed class CadCanvasRenderer : IDisposable
                 Point2D sb = camera.WorldToScreen.Transform(b);
                 canvas.DrawLine((float)sa.X, (float)sa.Y, (float)sb.X, (float)sb.Y, _strokePaint);
             }
+
+            _strokePaint.PathEffect = null;
         }
 
         if (activeTool.HighlightedCutSegment is (Point2D cutA, Point2D cutB))
         {
-            using var trimDash = SKPathEffect.CreateDash([6f, 4f], 0f);
             _strokePaint.Color = TrimCutColor;
             _strokePaint.StrokeWidth = 3.5f;
-            _strokePaint.PathEffect = trimDash;
+            _strokePaint.PathEffect = _crossingDashEffect;
 
             Point2D sA = camera.WorldToScreen.Transform(cutA);
             Point2D sB = camera.WorldToScreen.Transform(cutB);
             canvas.DrawLine((float)sA.X, (float)sA.Y, (float)sB.X, (float)sB.Y, _strokePaint);
+            _strokePaint.PathEffect = null;
         }
 
         IReadOnlyList<CadEntity> previews = activeTool.PreviewEntities;
@@ -429,18 +441,17 @@ public sealed class CadCanvasRenderer : IDisposable
             CadColor previewCadColor = activeLayer.IsAdaptiveColor ? CadColor.White : activeLayer.Color;
             SKColor baseColor = new(previewCadColor.R, previewCadColor.G, previewCadColor.B, 220);
 
-            using var previewDash = SKPathEffect.CreateDash([7f, 4f], 0f);
             _strokePaint.Color = activeLayer.IsAdaptiveColor ? PreviewColor : baseColor;
             _strokePaint.StrokeWidth = (float)Math.Clamp(activeLayer.LineWeight * 5.0, 1.25, 3.5);
-            _strokePaint.PathEffect = previewDash;
+            _strokePaint.PathEffect = _previewDashEffect;
 
             foreach (CadEntity preview in previews)
             {
                 DrawEntityGeometry(canvas, preview, camera, _strokePaint, drawTextContent: true);
             }
-        }
 
-        _strokePaint.PathEffect = null;
+            _strokePaint.PathEffect = null;
+        }
     }
 
     private void DrawTextSelectionBox(SKCanvas canvas, TextEntity text, ViewportCamera camera)
@@ -463,8 +474,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
         _strokePaint.Color = WindowBorderColor;
         _strokePaint.StrokeWidth = 1.5f;
-        using var dash = SKPathEffect.CreateDash([4f, 3f], 0f);
-        _strokePaint.PathEffect = dash;
+        _strokePaint.PathEffect = _textBoxDashEffect;
         canvas.DrawPath(path, _strokePaint);
         _strokePaint.PathEffect = null;
     }
@@ -759,14 +769,14 @@ public sealed class CadCanvasRenderer : IDisposable
         {
             float labelX = x + 11f;
             float labelY = y - 10f;
-            float textWidth = _labelFont.MeasureText(snapLabel);
+            float textWidth = _textShaper.MeasurePixelWidth(snapLabel, _labelFont);
             var bgRect = new SKRect(labelX - 4f, labelY - 12f, labelX + textWidth + 6f, labelY + 4f);
 
             _fillPaint.Color = SnapLabelBgColor;
             canvas.DrawRoundRect(bgRect, 3f, 3f, _fillPaint);
 
             _textPaint.Color = SnapMarkerColor;
-            canvas.DrawShapedText(_textShaper.Shaper, snapLabel, labelX, labelY, _labelFont, _textPaint);
+            _textShaper.DrawShapedText(canvas, snapLabel, labelX, labelY, _labelFont, _textPaint);
         }
     }
 
@@ -787,15 +797,28 @@ public sealed class CadCanvasRenderer : IDisposable
         canvas.DrawLine(x, y - arm, x, y + arm, _strokePaint);
     }
 
-    private static SKPathEffect? CreateDashEffect(LineType lineType) => lineType switch
+    private SKPathEffect? GetDashEffect(LineType lineType) => lineType switch
     {
-        LineType.Dashed => SKPathEffect.CreateDash([8f, 5f], 0f),
-        LineType.Center => SKPathEffect.CreateDash([14f, 4f, 3f, 4f], 0f),
+        LineType.Dashed => _dashedEffect,
+        LineType.Center => _centerEffect,
         _ => null
     };
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _strokePaint.PathEffect = null;
+        _dashedEffect.Dispose();
+        _centerEffect.Dispose();
+        _crossingDashEffect.Dispose();
+        _guideDashEffect.Dispose();
+        _previewDashEffect.Dispose();
+        _textBoxDashEffect.Dispose();
         _textShaper.Dispose();
         _labelFont.Dispose();
         _strokePaint.Dispose();

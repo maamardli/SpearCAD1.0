@@ -107,4 +107,62 @@ public class TrimEngineTests
         Assert.True(kept.Start.ApproximatelyEquals(new Point2D(2, -2)));
         Assert.True(kept.End.ApproximatelyEquals(new Point2D(2, 0)));
     }
+
+    [Fact]
+    public void TrimPolyline_OpenAndClosedSegmentsBetweenJambs_SplitsClickedSegmentAndSupportsUndo()
+    {
+        CadDocument doc = CadDocument.CreateDefault();
+        var history = new CommandHistoryManager();
+
+        var openWall = new PolylineEntity(
+            [new Point2D(0, 0), new Point2D(6, 0), new Point2D(6, 4)],
+            isClosed: false)
+        {
+            LayerName = "Walls"
+        };
+        var jamb1 = new LineEntity(new Point2D(2.0, -0.5), new Point2D(2.0, 0.5)) { LayerName = "Doors_Windows" };
+        var jamb2 = new LineEntity(new Point2D(2.9, -0.5), new Point2D(2.9, 0.5)) { LayerName = "Doors_Windows" };
+
+        history.Execute(new AddEntitiesCommand(doc, [openWall, jamb1, jamb2]));
+
+        Assert.True(TrimEngine.TryTrim(doc, new Point2D(2.45, 0.02), 0.1, out TrimResult? openResult));
+        Assert.NotNull(openResult);
+        Assert.Same(openWall, openResult.TargetEntity);
+        Assert.True(openResult.CutStart.ApproximatelyEquals(new Point2D(2.0, 0)));
+        Assert.True(openResult.CutEnd.ApproximatelyEquals(new Point2D(2.9, 0)));
+        Assert.Equal(3, openResult.ReplacementEntities.Count);
+        Assert.All(openResult.ReplacementEntities, e =>
+        {
+            var line = Assert.IsType<LineEntity>(e);
+            Assert.Equal("Walls", line.LayerName);
+        });
+
+        history.Execute(new ReplaceEntitiesCommand(doc, [openResult.TargetEntity], openResult.ReplacementEntities, "Trim"));
+        Assert.Equal(5, doc.Entities.Count);
+        Assert.DoesNotContain(openWall, doc.Entities);
+
+        // Undo restores the original PolylineEntity
+        Assert.True(history.Undo());
+        Assert.Equal(3, doc.Entities.Count);
+        Assert.Same(openWall, doc.Entities[0]);
+
+        // Closed polyline: trim the closing segment (from (0, 4) back to (0, 0))
+        CadDocument closedDoc = CadDocument.CreateDefault();
+        var closedWall = new PolylineEntity(
+            [new Point2D(0, 0), new Point2D(5, 0), new Point2D(5, 4), new Point2D(0, 4)],
+            isClosed: true)
+        {
+            LayerName = "Walls"
+        };
+        var cutA = new LineEntity(new Point2D(-0.5, 1.5), new Point2D(0.5, 1.5));
+        var cutB = new LineEntity(new Point2D(-0.5, 2.5), new Point2D(0.5, 2.5));
+        closedDoc.AddEntity(closedWall);
+        closedDoc.AddEntity(cutA);
+        closedDoc.AddEntity(cutB);
+
+        Assert.True(TrimEngine.TryTrim(closedDoc, new Point2D(0.0, 2.0), 0.1, out TrimResult? closedResult));
+        Assert.NotNull(closedResult);
+        Assert.Equal(5, closedResult.ReplacementEntities.Count);
+        Assert.All(closedResult.ReplacementEntities, e => Assert.IsType<LineEntity>(e));
+    }
 }

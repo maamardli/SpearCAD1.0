@@ -132,6 +132,21 @@ public static class GeometryTransformEngine
                 copy.Point1 = GeometryMath.RotatePoint(dim.Point1, center, angleRadians);
                 copy.Point2 = GeometryMath.RotatePoint(dim.Point2, center, angleRadians);
                 copy.DimensionLinePoint = GeometryMath.RotatePoint(dim.DimensionLinePoint, center, angleRadians);
+
+                if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
+                {
+                    if (Math.Abs(Math.Cos(angleRadians)) <= 1e-6)
+                    {
+                        copy.Mode = copy.Mode == DimensionMode.Horizontal
+                            ? DimensionMode.Vertical
+                            : DimensionMode.Horizontal;
+                    }
+                    else if (Math.Abs(Math.Sin(angleRadians)) > 1e-6)
+                    {
+                        copy.Mode = DimensionMode.Aligned;
+                    }
+                }
+
                 return copy;
             }
 

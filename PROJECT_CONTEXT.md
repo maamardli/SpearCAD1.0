@@ -45,8 +45,8 @@ flowchart TB
         Doc["Document & JSON: CadDocument · SpearCadSerializer (.spearcad)"]
     end
 
-    subgraph Tests["SpearCAD.Tests (xUnit · net10.0)"]
-        Unit["30 Automated Tests (Geometry, Matrix, Entities, Selection, Snap, JSON)"]
+    subgraph Tests["SpearCAD.Tests (xUnit · net10.0-windows)"]
+        Unit["53 Automated Tests (Core Geometry, Engines, App ViewModel, BiDi & Localization)"]
     end
 
     UI --> VM
@@ -121,6 +121,20 @@ flowchart TB
 - **PNG & SVG Export (`src/SpearCAD.App/Export/` & `Dialogs/ExportOptionsDialog.xaml`):**
   - `CadExportService.ExportToPng` (high-resolution raster) and `CadExportService.ExportToSvg` (`SKSvgCanvas.Create` vector backend) with white-background print contrast adjustment and optional metric grid.
 
+### v1.0.1 — Stabilization, BiDi & Workflow Polish Pass ✅
+- **Critical Fixes:**
+  - Fixed `MainViewModel.ExportPng` / `ExportSvg` so cancelling `ExportOptionsDialog` aborts export cleanly, and wrapped file Open, Save, SaveAs, ExportPng, and ExportSvg in `try/catch` with localized error surfacing (loading before clearing undo history on Open).
+  - Updated `SpearCanvasControl.HandleViewportKeyDown` to prioritize `_isTypingDimension` before `Key.Space` and `Key.Delete`, allowing space-separated `W H` rectangle input and blocking accidental entity deletion while typing; moved renderer disposal from `OnUnloaded` to `MainWindow.Closed` with lazy re-creation.
+  - Updated `GeometryTransformEngine.Rotate` on `DimensionEntity` to swap `Horizontal` ↔ `Vertical` on odd 90° multiples and switch to `Aligned` on non-orthogonal angles.
+  - Updated `CadCanvasRenderer.DrawSnapMarker` to measure snap label widths via HarfBuzz `SKShaper` instead of unshaped `SKFont.MeasureText`.
+- **Apartment Workflow & Localization:**
+  - Extended `TrimEngine` to trim open and closed `PolylineEntity` segments (converting to `LineEntity` segments for reversible door/window cuts).
+  - Added UAX #9-aligned BiDi directional run segmentation in `TextShapingService` so mixed Arabic RTL + digits/Latin LTR labels render accurately on the viewport and in PNG/SVG export.
+  - Localized all Properties inspector labels (`Prop_Corner`, `Prop_Vertices`, `Prop_Closed`, `Prop_Open`, `Prop_TotalLength`, `Prop_Center`, `Prop_Sweep`, `Prop_ArcLength`, and `DimensionMode`) across `en.json`, `fr.json`, and `ar.json` with live refresh on `SetLanguage`.
+- **Rendering Performance & Tests:**
+  - Cached all `SKPathEffect` dash instances in `CadCanvasRenderer` (disposed in `Dispose()`), cleared `_strokePaint.PathEffect = null` immediately after each dashed draw, and cached/froze `LayerItemViewModel.SwatchBrush`.
+  - Retargeted `SpearCAD.Tests` to `net10.0-windows` (referencing `SpearCAD.App`) and added `AppViewModelAndRenderingTests.cs` alongside `DimensionEntity` rotation and `PolylineEntity` trim regression tests.
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -150,7 +164,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **46 / 46 Passed** (`SpearCAD.Tests`)
+- **Tests:** **53 / 53 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -180,6 +194,7 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 2:** Selection modes (Single 6px, `Shift+Click`, Window/Crossing), direct Blue/Red grip editing, `SnapEngine` (6 OSNAP modes + `F3`/`F7`/`F8`), and Floating Dynamic Dimension Input.
 - [x] **Phase 3:** Undo/Redo Command History (`ICommandAction` / `CommandHistoryManager`), Core Modify Tools (`Move`, `Copy`, `Rotate`, `Mirror`, `Offset`, `Trim`), Architectural Annotations (`DimensionEntity` with 45° ticks & `TextEntity` with `SkiaSharp.HarfBuzz` Arabic shaping).
 - [x] **Phase 4:** Full Trilingual Support (`EN | العربية | FR` with live RTL mirroring & student tooltips), Small Apartment Sample (`F2`), and PNG/SVG Export with white-background print mode.
+- [x] **v1.0.1 Stabilization Pass:** Critical export/input/lifecycle/dimension/snap fixes, `PolylineEntity` trimming, BiDi mixed-text shaping, localized Properties inspector, cached `SKPathEffect` & frozen `SwatchBrush`, and 53 passing tests.
 - [ ] **Phase 5 (Suggested Next):** DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
 
 ---
