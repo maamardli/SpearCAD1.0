@@ -79,17 +79,38 @@ public sealed class SelectTool : IDrawingTool
             }
         }
 
-        // 2. Single-pick hit-test (6px tolerance).
+        // 2. Single-pick hit-test (6px tolerance), expanding lightweight groups automatically.
         CadEntity? hit = context.Document.HitTestTopmost(worldPoint, tolerance);
         if (hit is not null)
         {
+            IReadOnlyList<CadEntity> groupMembers = SelectionEngine.ExpandGroup(context.Document, hit);
             if (context.IsShiftDown())
             {
-                context.ToggleSelection(hit);
+                var next = new List<CadEntity>(context.SelectedEntities);
+                var existingIds = new HashSet<Guid>(next.Select(e => e.Id));
+                bool allSelected = groupMembers.All(m => existingIds.Contains(m.Id));
+
+                if (allSelected)
+                {
+                    var removeIds = new HashSet<Guid>(groupMembers.Select(m => m.Id));
+                    next.RemoveAll(e => removeIds.Contains(e.Id));
+                }
+                else
+                {
+                    foreach (CadEntity member in groupMembers)
+                    {
+                        if (existingIds.Add(member.Id))
+                        {
+                            next.Add(member);
+                        }
+                    }
+                }
+
+                context.SetSelection(next);
             }
             else
             {
-                context.SetSelection([hit]);
+                context.SetSelection(groupMembers);
             }
 
             context.RequestRedraw();
@@ -157,14 +178,16 @@ public sealed class SelectTool : IDrawingTool
         if (ActiveMarquee is SelectionMarquee marquee)
         {
             BoundingBox2D box = BoundingBox2D.FromPoints(marquee.StartWorld, marquee.CurrentWorld);
-            IReadOnlyList<CadEntity> hits = SelectionEngine.SelectByBox(context.Document, box, marquee.Mode);
+            IReadOnlyList<CadEntity> rawHits = SelectionEngine.SelectByBox(context.Document, box, marquee.Mode);
+            IReadOnlyList<CadEntity> hits = SelectionEngine.ExpandGroups(context.Document, rawHits);
 
             if (context.IsShiftDown())
             {
                 var merged = new List<CadEntity>(context.SelectedEntities);
+                var existingIds = new HashSet<Guid>(merged.Select(e => e.Id));
                 foreach (CadEntity hit in hits)
                 {
-                    if (!merged.Contains(hit))
+                    if (existingIds.Add(hit.Id))
                     {
                         merged.Add(hit);
                     }

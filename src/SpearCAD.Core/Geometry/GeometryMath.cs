@@ -456,4 +456,115 @@ public static class GeometryMath
         double lenSq = ab.LengthSquared;
         return lenSq <= 1e-18 ? 0.0 : (point - a).Dot(ab) / lenSq;
     }
+
+    /// <summary>Normalizes any angle in degrees into the half-open interval [0, 360).</summary>
+    public static double NormalizeDegrees(double degrees)
+    {
+        double normalized = degrees % 360.0;
+        if (normalized < 0.0)
+        {
+            normalized += 360.0;
+        }
+
+        return normalized >= 360.0 ? 0.0 : normalized;
+    }
+
+    /// <summary>
+    /// Computes the signed area of a closed polygon via the shoelace formula
+    /// (positive for CCW vertex ordering, negative for CW ordering).
+    /// </summary>
+    public static double ComputePolygonSignedArea(IReadOnlyList<Point2D> vertices)
+    {
+        if (vertices.Count < 3)
+        {
+            return 0.0;
+        }
+
+        double sum = 0.0;
+        for (int i = 0; i < vertices.Count; i++)
+        {
+            Point2D a = vertices[i];
+            Point2D b = vertices[(i + 1) % vertices.Count];
+            sum += a.X * b.Y - b.X * a.Y;
+        }
+
+        return 0.5 * sum;
+    }
+
+    /// <summary>Computes the unsigned area of a closed polygon via the shoelace formula.</summary>
+    public static double ComputePolygonArea(IReadOnlyList<Point2D> vertices) =>
+        Math.Abs(ComputePolygonSignedArea(vertices));
+
+    /// <summary>
+    /// Computes the geometric centroid of a closed polygon via the shoelace formula,
+    /// falling back to the vertex average when the polygon is degenerate.
+    /// </summary>
+    public static Point2D ComputePolygonCentroid(IReadOnlyList<Point2D> vertices)
+    {
+        if (vertices.Count == 0)
+        {
+            return Point2D.Zero;
+        }
+
+        double signedArea = ComputePolygonSignedArea(vertices);
+        if (vertices.Count < 3 || Math.Abs(signedArea) <= 1e-12)
+        {
+            double avgX = 0.0;
+            double avgY = 0.0;
+            foreach (Point2D v in vertices)
+            {
+                avgX += v.X;
+                avgY += v.Y;
+            }
+
+            return new Point2D(avgX / vertices.Count, avgY / vertices.Count);
+        }
+
+        double cx = 0.0;
+        double cy = 0.0;
+        for (int i = 0; i < vertices.Count; i++)
+        {
+            Point2D a = vertices[i];
+            Point2D b = vertices[(i + 1) % vertices.Count];
+            double cross = a.X * b.Y - b.X * a.Y;
+            cx += (a.X + b.X) * cross;
+            cy += (a.Y + b.Y) * cross;
+        }
+
+        double factor = 1.0 / (6.0 * signedArea);
+        return new Point2D(cx * factor, cy * factor);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="point"/> lies inside or on the boundary of a closed polygon
+    /// using edge-distance checks and even-odd ray casting.
+    /// </summary>
+    public static bool IsPointInPolygon(Point2D point, IReadOnlyList<Point2D> vertices)
+    {
+        if (vertices.Count < 3)
+        {
+            return false;
+        }
+
+        bool inside = false;
+        for (int i = 0, j = vertices.Count - 1; i < vertices.Count; j = i++)
+        {
+            Point2D a = vertices[j];
+            Point2D b = vertices[i];
+
+            if (DistancePointToSegment(point, a, b) <= Epsilon)
+            {
+                return true;
+            }
+
+            bool intersects = (a.Y > point.Y) != (b.Y > point.Y) &&
+                              point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X;
+            if (intersects)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
 }

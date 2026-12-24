@@ -64,6 +64,12 @@ public sealed class RectangleEntity : CadEntity
     [JsonIgnore]
     public Point2D Center => new(Corner.X + Width * 0.5, Corner.Y + Height * 0.5);
 
+    [JsonIgnore]
+    public double Area => Width * Height;
+
+    [JsonIgnore]
+    public Point2D Centroid => Center;
+
     public override BoundingBox2D GetBoundingBox() =>
         new(Corner.X, Corner.Y, Corner.X + Width, Corner.Y + Height);
 

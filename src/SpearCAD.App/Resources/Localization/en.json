@@ -34,12 +34,15 @@
   "Tool_Trim": "Trim",
   "Tool_Dimension": "Dimension",
   "Tool_Text": "Text",
+  "Tool_Hatch": "Hatch",
 
   "Action_ZoomExtents": "Zoom Extents (Z)",
   "Action_Delete": "Delete",
   "Action_Undo": "Undo",
   "Action_Redo": "Redo",
   "Action_EditText": "Edit Text",
+  "Action_Group": "Group",
+  "Action_Ungroup": "Ungroup",
   "Action_LightCanvas": "Light",
   "Action_DarkCanvas": "Dark",
 
@@ -70,6 +73,7 @@
   "Prompt_Dim_Second": "Dimension: Click second extension point.",
   "Prompt_Dim_Offset": "Dimension: Click to place dimension line (A=Aligned, H=Horizontal, V=Vertical).",
   "Prompt_Text_Insert": "Text: Click insertion point for room label.",
+  "Prompt_Hatch": "Hatch: Click inside or on a Rectangle, closed Polyline, or Circle to fill it.",
 
   "Panel_Layers": "Layers",
   "Panel_AddLayer": "+ Layer",
@@ -90,6 +94,9 @@
   "Prop_Center": "Center",
   "Prop_Sweep": "Sweep",
   "Prop_ArcLength": "Arc L",
+  "Prop_Area": "Area",
+  "Prop_Centroid": "Centroid",
+  "Prop_Pattern": "Pattern",
 
   "Status_Zoom": "Zoom",
   "Status_Grid": "Grid: 1.0 m / 0.10 m",
@@ -119,6 +126,11 @@
   "Opt_DimAligned": "Aligned",
   "Opt_DimHorizontal": "Horizontal",
   "Opt_DimVertical": "Vertical",
+  "Opt_HatchPattern": "Pattern:",
+  "Opt_HatchSolid": "Solid",
+  "Opt_HatchDiag45": "45°",
+  "Opt_HatchGrid": "Grid",
+  "Opt_HatchSpacing": "Spacing (m):",
 
   "Dialog_Text_Title": "Text Annotation",
   "Dialog_Text_Content": "Text / Room Label:",
@@ -174,6 +186,7 @@
   "Tip_Trim": "Trim (T)\nClick a Line, Polyline, Rectangle, Circle, or Arc segment between intersections to cut openings.",
   "Tip_Dimension": "Dimension (D)\nMeasure distances in meters with extension lines and 45° architectural ticks.",
   "Tip_Text": "Text Label (Shift+T)\nPlace a multilingual room label (Arabic, French, or English) on the plan.",
+  "Tip_Hatch": "Hatch (H)\nFill a Rectangle, closed Polyline, or Circle with Solid, 45°, or Grid hatching.",
   "Tip_ZoomExtents": "Zoom Extents (Z)\nFit the entire drawing cleanly inside the viewport.",
   "Tip_Delete": "Delete Selection (Del)\nRemove all currently selected entities on unlocked layers.",
   "Tip_AddLayer": "New Layer\nOpen the Layer Properties dialog to create a drafting layer.",

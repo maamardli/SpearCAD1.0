@@ -90,8 +90,107 @@ public static class SelectionEngine
             ArcEntity arc => ArcIntersectsBox(arc, box),
             DimensionEntity dim => DimensionIntersectsBox(dim, box),
             TextEntity text => TextIntersectsBox(text, box),
+            HatchEntity hatch => HatchIntersectsBox(hatch, box),
             _ => true
         };
+    }
+
+    /// <summary>
+    /// Expands <paramref name="entity"/> to all visible, unlocked entities sharing its <see cref="CadEntity.GroupId"/>.
+    /// Ungrouped entities return a single-element list containing only themselves.
+    /// </summary>
+    public static IReadOnlyList<CadEntity> ExpandGroup(CadDocument document, CadEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(entity);
+
+        if (entity.GroupId is not Guid groupId)
+        {
+            return [entity];
+        }
+
+        var members = new List<CadEntity>();
+        foreach (CadEntity candidate in document.Entities)
+        {
+            if (candidate.GroupId != groupId)
+            {
+                continue;
+            }
+
+            CadLayer layer = document.GetEffectiveLayer(candidate);
+            if (!layer.IsVisible || layer.IsLocked)
+            {
+                continue;
+            }
+
+            members.Add(candidate);
+        }
+
+        return members.Count > 0 ? members : [entity];
+    }
+
+    /// <summary>
+    /// Expands a collection of entities so every member of any referenced group is included,
+    /// deduplicating by <see cref="CadEntity.Id"/> while preserving encounter order.
+    /// </summary>
+    public static IReadOnlyList<CadEntity> ExpandGroups(CadDocument document, IEnumerable<CadEntity> entities)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(entities);
+
+        var result = new List<CadEntity>();
+        var seen = new HashSet<Guid>();
+
+        foreach (CadEntity entity in entities)
+        {
+            foreach (CadEntity member in ExpandGroup(document, entity))
+            {
+                if (seen.Add(member.Id))
+                {
+                    result.Add(member);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static bool HatchIntersectsBox(HatchEntity hatch, BoundingBox2D box)
+    {
+        if (hatch.IsCircular)
+        {
+            Point2D c = hatch.CircleCenter!.Value;
+            double clampedX = Math.Clamp(c.X, box.MinX, box.MaxX);
+            double clampedY = Math.Clamp(c.Y, box.MinY, box.MaxY);
+            return c.DistanceTo(new Point2D(clampedX, clampedY)) <= hatch.CircleRadius + GeometryMath.Epsilon;
+        }
+
+        IReadOnlyList<Point2D> verts = hatch.BoundaryVertices;
+        if (verts.Count < 3)
+        {
+            return false;
+        }
+
+        foreach (Point2D v in verts)
+        {
+            if (box.Contains(v))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < verts.Count; i++)
+        {
+            if (GeometryMath.SegmentIntersectsBox(verts[i], verts[(i + 1) % verts.Count], box))
+            {
+                return true;
+            }
+        }
+
+        return GeometryMath.IsPointInPolygon(new Point2D(box.MinX, box.MinY), verts) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MaxX, box.MinY), verts) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MaxX, box.MaxY), verts) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MinX, box.MaxY), verts);
     }
 
     private static bool DimensionIntersectsBox(DimensionEntity dim, BoundingBox2D box)

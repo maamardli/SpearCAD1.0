@@ -37,6 +37,9 @@ public sealed class CircleEntity : CadEntity
     [JsonIgnore]
     public double Area => Math.PI * Radius * Radius;
 
+    [JsonIgnore]
+    public Point2D Centroid => Center;
+
     public override BoundingBox2D GetBoundingBox() =>
         new(Center.X - Radius, Center.Y - Radius, Center.X + Radius, Center.Y + Radius);
 

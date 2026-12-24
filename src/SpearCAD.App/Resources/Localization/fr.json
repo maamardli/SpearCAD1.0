@@ -34,12 +34,15 @@
   "Tool_Trim": "Ajuster",
   "Tool_Dimension": "Cotation",
   "Tool_Text": "Texte",
+  "Tool_Hatch": "Hachure",
 
   "Action_ZoomExtents": "Zoom Étendu (Z)",
   "Action_Delete": "Effacer",
   "Action_Undo": "Annuler",
   "Action_Redo": "Rétablir",
   "Action_EditText": "Modifier texte",
+  "Action_Group": "Grouper",
+  "Action_Ungroup": "Dissocier",
   "Action_LightCanvas": "Clair",
   "Action_DarkCanvas": "Sombre",
 
@@ -70,6 +73,7 @@
   "Prompt_Dim_Second": "Cotation : Cliquez le second point d'attache.",
   "Prompt_Dim_Offset": "Cotation : Cliquez la position de la ligne de cote (A=Alignée, H=Horizontale, V=Verticale).",
   "Prompt_Text_Insert": "Texte : Cliquez le point d'insertion de l'étiquette.",
+  "Prompt_Hatch": "Hachure : Cliquez à l'intérieur ou sur un Rectangle, une Polyligne fermée ou un Cercle.",
 
   "Panel_Layers": "Calques",
   "Panel_AddLayer": "+ Calque",
@@ -90,6 +94,9 @@
   "Prop_Center": "Centre",
   "Prop_Sweep": "Ouverture",
   "Prop_ArcLength": "L arc",
+  "Prop_Area": "Surface",
+  "Prop_Centroid": "Centre de gravité",
+  "Prop_Pattern": "Motif",
 
   "Status_Zoom": "Zoom",
   "Status_Grid": "Grille : 1.0 m / 0.10 m",
@@ -119,6 +126,11 @@
   "Opt_DimAligned": "Alignée",
   "Opt_DimHorizontal": "Horizontale",
   "Opt_DimVertical": "Verticale",
+  "Opt_HatchPattern": "Motif :",
+  "Opt_HatchSolid": "Plein",
+  "Opt_HatchDiag45": "45°",
+  "Opt_HatchGrid": "Grille",
+  "Opt_HatchSpacing": "Espacement (m) :",
 
   "Dialog_Text_Title": "Annotation Texte",
   "Dialog_Text_Content": "Texte / Nom de pièce :",
@@ -174,6 +186,7 @@
   "Tip_Trim": "Ajuster (T)\nCliquer un segment de Ligne, Polyligne, Rectangle, Cercle ou Arc entre deux intersections pour couper.",
   "Tip_Dimension": "Cotation (D)\nMesurer les distances en mètres avec lignes d'attache et hachures à 45°.",
   "Tip_Text": "Texte (Shift+T)\nInsérer une étiquette de pièce multilingue (arabe, français ou anglais).",
+  "Tip_Hatch": "Hachure (H)\nRemplir un Rectangle, une Polyligne fermée ou un Cercle (Plein, 45° ou Grille).",
   "Tip_ZoomExtents": "Zoom Étendu (Z)\nAjuster la vue pour afficher tout le dessin dans la fenêtre.",
   "Tip_Delete": "Effacer la sélection (Suppr)\nEffacer toutes les entités sélectionnées sur les calques déverrouillés.",
   "Tip_AddLayer": "Nouveau calque\nOuvrir les propriétés pour créer un nouveau calque de dessin.",

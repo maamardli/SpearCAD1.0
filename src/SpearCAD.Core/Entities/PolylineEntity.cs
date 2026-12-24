@@ -55,6 +55,16 @@ public sealed class PolylineEntity : CadEntity
         }
     }
 
+    [JsonIgnore]
+    public double Area => IsClosed && Vertices.Count >= 3
+        ? GeometryMath.ComputePolygonArea(Vertices)
+        : 0.0;
+
+    [JsonIgnore]
+    public Point2D? Centroid => IsClosed && Vertices.Count >= 3
+        ? GeometryMath.ComputePolygonCentroid(Vertices)
+        : null;
+
     public override BoundingBox2D GetBoundingBox() => BoundingBox2D.FromPoints(Vertices);
 
     public override bool HitTest(Point2D worldPoint, double worldTolerance)

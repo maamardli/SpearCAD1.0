@@ -93,6 +93,15 @@
                                   Header="{Binding Loc[Action_Delete]}"
                                   InputGestureText="Del"
                                   Command="{Binding DeleteSelectedCommand}" />
+                        <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_Group]}"
+                                  InputGestureText="Ctrl+G"
+                                  Command="{Binding GroupSelectedCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_Ungroup]}"
+                                  InputGestureText="Ctrl+Shift+G"
+                                  Command="{Binding UngroupSelectedCommand}" />
                     </MenuItem>
 
                     <MenuItem Style="{StaticResource DarkMenuItemStyle}"
@@ -335,6 +344,13 @@
                                  IsChecked="{Binding IsTextTool, Mode=OneWay}"
                                  Command="{Binding SelectToolCommand}"
                                  CommandParameter="Text" />
+                    <RadioButton GroupName="DrawingTools"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Content="{Binding Loc[Tool_Hatch]}"
+                                 ToolTip="{Binding Loc[Tip_Hatch]}"
+                                 IsChecked="{Binding IsHatchTool, Mode=OneWay}"
+                                 Command="{Binding SelectToolCommand}"
+                                 CommandParameter="Hatch" />
 
                     <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="6,2" />
 
@@ -572,6 +588,7 @@
                                FontWeight="SemiBold"
                                Margin="0,0,0,8" />
 
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <Grid>
                         <!-- Empty Selection Summary -->
                         <StackPanel>
@@ -721,6 +738,7 @@
                             </StackPanel>
                         </StackPanel>
                     </Grid>
+                    </ScrollViewer>
                 </DockPanel>
             </Grid>
         </Border>
@@ -828,6 +846,61 @@
                                      IsChecked="{Binding IsDimVertical, Mode=OneWay}"
                                      Command="{Binding SetDimensionModeCommand}"
                                      CommandParameter="Vertical" />
+                    </StackPanel>
+
+                    <!-- Hatch Pattern Options -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHatchTool}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="{Binding Loc[Opt_HatchPattern]}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,8,0" />
+                        <RadioButton GroupName="HatchPatterns"
+                                     Style="{StaticResource ToolToggleButtonStyle}"
+                                     Content="{Binding Loc[Opt_HatchSolid]}"
+                                     IsChecked="{Binding IsHatchSolid, Mode=OneWay}"
+                                     Command="{Binding SetHatchPatternCommand}"
+                                     CommandParameter="Solid" />
+                        <RadioButton GroupName="HatchPatterns"
+                                     Style="{StaticResource ToolToggleButtonStyle}"
+                                     Content="{Binding Loc[Opt_HatchDiag45]}"
+                                     IsChecked="{Binding IsHatchDiag45, Mode=OneWay}"
+                                     Command="{Binding SetHatchPatternCommand}"
+                                     CommandParameter="Diagonal45" />
+                        <RadioButton GroupName="HatchPatterns"
+                                     Style="{StaticResource ToolToggleButtonStyle}"
+                                     Content="{Binding Loc[Opt_HatchGrid]}"
+                                     IsChecked="{Binding IsHatchGrid, Mode=OneWay}"
+                                     Command="{Binding SetHatchPatternCommand}"
+                                     CommandParameter="CrossGrid" />
+
+                        <TextBlock Text="{Binding Loc[Opt_HatchSpacing]}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="12,0,8,0" />
+                        <TextBox Text="{Binding HatchSpacingText, UpdateSourceTrigger=PropertyChanged}"
+                                 IsEnabled="{Binding IsHatchSpacingEnabled}"
+                                 FlowDirection="LeftToRight"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 Width="68"
+                                 Padding="6,3"
+                                 Background="{StaticResource BgCardBrush}"
+                                 Foreground="{StaticResource AccentBlueBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1" />
                     </StackPanel>
                 </Grid>
             </Border>

@@ -5,7 +5,8 @@ public enum DynamicInputMode
     Length,
     WidthAndHeight,
     Angle,
-    OffsetDistance
+    OffsetDistance,
+    HatchSpacing
 }
 
 /// <summary>

@@ -16,11 +16,17 @@ namespace SpearCAD.Core.Entities;
 [JsonDerivedType(typeof(ArcEntity), "arc")]
 [JsonDerivedType(typeof(DimensionEntity), "dimension")]
 [JsonDerivedType(typeof(TextEntity), "text")]
+[JsonDerivedType(typeof(HatchEntity), "hatch")]
 public abstract class CadEntity
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public string LayerName { get; set; } = CadLayer.DefaultLayerName;
+
+    /// <summary>
+    /// Optional lightweight group identifier shared by entities grouped via Ctrl+G.
+    /// </summary>
+    public Guid? GroupId { get; set; }
 
     /// <summary>
     /// Optional per-entity color override. When null, the entity inherits its layer's color (ByLayer).
@@ -50,6 +56,7 @@ public abstract class CadEntity
     {
         target.LayerName = LayerName;
         target.ColorOverride = ColorOverride;
+        target.GroupId = GroupId;
     }
 
     /// <summary>Copies shared base metadata from <paramref name="source"/> into this instance (preserving <see cref="Id"/>).</summary>
@@ -57,5 +64,6 @@ public abstract class CadEntity
     {
         LayerName = source.LayerName;
         ColorOverride = source.ColorOverride;
+        GroupId = source.GroupId;
     }
 }

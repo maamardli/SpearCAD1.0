@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly Dictionary<string, IDrawingTool> _tools;
     private readonly OffsetTool _offsetTool;
     private readonly DimensionTool _dimensionTool;
+    private readonly HatchTool _hatchTool;
     private bool _showingLockedWarning;
     private bool _isSampleDocument;
     private string? _statusBannerMessage;
@@ -105,6 +106,16 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(IsDimVertical));
         };
 
+        _hatchTool = new HatchTool();
+        _hatchTool.OptionsChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsHatchSolid));
+            OnPropertyChanged(nameof(IsHatchDiag45));
+            OnPropertyChanged(nameof(IsHatchGrid));
+            OnPropertyChanged(nameof(IsHatchSpacingEnabled));
+            OnPropertyChanged(nameof(HatchSpacingText));
+        };
+
         _tools = new Dictionary<string, IDrawingTool>(StringComparer.OrdinalIgnoreCase)
         {
             ["Select"] = new SelectTool(),
@@ -120,7 +131,8 @@ public sealed partial class MainViewModel : ObservableObject
             ["Offset"] = _offsetTool,
             ["Trim"] = new TrimTool(),
             ["Dimension"] = _dimensionTool,
-            ["Text"] = new TextTool()
+            ["Text"] = new TextTool(),
+            ["Hatch"] = _hatchTool
         };
 
         History.HistoryChanged += (_, _) => SyncAfterHistoryChange();
@@ -164,6 +176,26 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanUndo => History.CanUndo;
     public bool CanRedo => History.CanRedo;
 
+    public bool CanGroupSelected
+    {
+        get
+        {
+            List<CadEntity> unlocked = SelectedEntities
+                .Where(e => !Document.GetEffectiveLayer(e).IsLocked)
+                .ToList();
+            if (unlocked.Count < 2)
+            {
+                return false;
+            }
+
+            Guid? firstGroup = unlocked[0].GroupId;
+            return !firstGroup.HasValue || unlocked.Any(e => e.GroupId != firstGroup);
+        }
+    }
+
+    public bool CanUngroupSelected =>
+        SelectedEntities.Any(e => e.GroupId.HasValue && !Document.GetEffectiveLayer(e).IsLocked);
+
     public bool HasSelectedEntity => SelectedEntities.Count > 0;
     public bool IsSingleSelection => SelectedEntities.Count == 1;
     public bool IsMultiSelection => SelectedEntities.Count > 1;
@@ -188,6 +220,7 @@ public sealed partial class MainViewModel : ObservableObject
         ArcEntity => Loc["Tool_Arc"],
         DimensionEntity => Loc["Tool_Dimension"],
         TextEntity => Loc["Tool_Text"],
+        HatchEntity => Loc["Tool_Hatch"],
         _ => string.Empty
     };
 
@@ -233,22 +266,77 @@ public sealed partial class MainViewModel : ObservableObject
 
         RectangleEntity rect => string.Format(
             CultureInfo.InvariantCulture,
-            "W = {0:F2} m × H = {1:F2} m\n{2}: ({3:F2}, {4:F2})",
-            rect.Width, rect.Height, Loc["Prop_Corner"], rect.Corner.X, rect.Corner.Y),
+            "W = {0:F2} m × H = {1:F2} m\n{2}: ({3:F2}, {4:F2})\n{5}: {6:F2} m²\n{7}: ({8:F2}, {9:F2})",
+            rect.Width,
+            rect.Height,
+            Loc["Prop_Corner"],
+            rect.Corner.X,
+            rect.Corner.Y,
+            Loc["Prop_Area"],
+            rect.Area,
+            Loc["Prop_Centroid"],
+            rect.Centroid.X,
+            rect.Centroid.Y),
 
-        PolylineEntity poly => string.Format(
-            CultureInfo.InvariantCulture,
-            "{0}: {1} ({2})\n{3} = {4:F2} m",
-            Loc["Prop_Vertices"],
-            poly.Vertices.Count,
-            Loc[poly.IsClosed ? "Prop_Closed" : "Prop_Open"],
-            Loc["Prop_TotalLength"],
-            poly.TotalLength),
+        PolylineEntity poly => poly.IsClosed && poly.Centroid is Point2D polyCentroid
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}: {1} ({2})\n{3} = {4:F2} m\n{5}: {6:F2} m²\n{7}: ({8:F2}, {9:F2})",
+                Loc["Prop_Vertices"],
+                poly.Vertices.Count,
+                Loc["Prop_Closed"],
+                Loc["Prop_TotalLength"],
+                poly.TotalLength,
+                Loc["Prop_Area"],
+                poly.Area,
+                Loc["Prop_Centroid"],
+                polyCentroid.X,
+                polyCentroid.Y)
+            : string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}: {1} ({2})\n{3} = {4:F2} m",
+                Loc["Prop_Vertices"],
+                poly.Vertices.Count,
+                Loc[poly.IsClosed ? "Prop_Closed" : "Prop_Open"],
+                Loc["Prop_TotalLength"],
+                poly.TotalLength),
 
         CircleEntity circle => string.Format(
             CultureInfo.InvariantCulture,
-            "R = {0:F2} m (Ø {1:F2} m)\n{2}: ({3:F2}, {4:F2})",
-            circle.Radius, circle.Diameter, Loc["Prop_Center"], circle.Center.X, circle.Center.Y),
+            "R = {0:F2} m (Ø {1:F2} m)\n{2}: ({3:F2}, {4:F2})\n{5}: {6:F2} m²\n{7}: ({8:F2}, {9:F2})",
+            circle.Radius,
+            circle.Diameter,
+            Loc["Prop_Center"],
+            circle.Center.X,
+            circle.Center.Y,
+            Loc["Prop_Area"],
+            circle.Area,
+            Loc["Prop_Centroid"],
+            circle.Centroid.X,
+            circle.Centroid.Y),
+
+        HatchEntity hatch => hatch.Pattern == HatchPattern.Solid
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}: {1}\n{2}: {3:F2} m²\n{4}: ({5:F2}, {6:F2})",
+                Loc["Prop_Pattern"],
+                LocalizeHatchPattern(hatch.Pattern),
+                Loc["Prop_Area"],
+                hatch.Area,
+                Loc["Prop_Centroid"],
+                hatch.Centroid.X,
+                hatch.Centroid.Y)
+            : string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}: {1} ({2:F2} m)\n{3}: {4:F2} m²\n{5}: ({6:F2}, {7:F2})",
+                Loc["Prop_Pattern"],
+                LocalizeHatchPattern(hatch.Pattern),
+                hatch.PatternSpacing,
+                Loc["Prop_Area"],
+                hatch.Area,
+                Loc["Prop_Centroid"],
+                hatch.Centroid.X,
+                hatch.Centroid.Y),
 
         ArcEntity arc => string.Format(
             CultureInfo.InvariantCulture,
@@ -275,6 +363,13 @@ public sealed partial class MainViewModel : ObservableObject
         _ => Loc["Opt_DimAligned"]
     };
 
+    private string LocalizeHatchPattern(HatchPattern pattern) => pattern switch
+    {
+        HatchPattern.Diagonal45 => Loc["Opt_HatchDiag45"],
+        HatchPattern.CrossGrid => Loc["Opt_HatchGrid"],
+        _ => Loc["Opt_HatchSolid"]
+    };
+
     public bool IsSelectTool => ActiveToolId == "Select";
     public bool IsLineTool => ActiveToolId == "Line";
     public bool IsRectangleTool => ActiveToolId == "Rectangle";
@@ -289,7 +384,28 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsTrimTool => ActiveToolId == "Trim";
     public bool IsDimensionTool => ActiveToolId == "Dimension";
     public bool IsTextTool => ActiveToolId == "Text";
-    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool;
+    public bool IsHatchTool => ActiveToolId == "Hatch";
+    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool || IsHatchTool;
+
+    public bool IsHatchSolid => _hatchTool.Pattern == HatchPattern.Solid;
+    public bool IsHatchDiag45 => _hatchTool.Pattern == HatchPattern.Diagonal45;
+    public bool IsHatchGrid => _hatchTool.Pattern == HatchPattern.CrossGrid;
+    public bool IsHatchSpacingEnabled => !IsHatchSolid;
+
+    public string HatchSpacingText
+    {
+        get => _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
+        set
+        {
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                parsed >= 0.01)
+            {
+                _hatchTool.Spacing = parsed;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public string OffsetDistanceText
     {
@@ -437,6 +553,46 @@ public sealed partial class MainViewModel : ObservableObject
             _dimensionTool.Mode = mode;
             BumpRenderVersion();
         }
+    }
+
+    [RelayCommand]
+    private void SetHatchPattern(string patternName)
+    {
+        if (Enum.TryParse(patternName, ignoreCase: true, out HatchPattern pattern))
+        {
+            _hatchTool.Pattern = pattern;
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanGroupSelected))]
+    private void GroupSelected()
+    {
+        List<CadEntity> unlocked = SelectedEntities
+            .Where(e => !Document.GetEffectiveLayer(e).IsLocked)
+            .ToList();
+        if (unlocked.Count < 2)
+        {
+            return;
+        }
+
+        ExecuteCommand(new SetEntityGroupCommand(unlocked, Guid.NewGuid(), "Group"));
+        NotifySelectionProperties();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUngroupSelected))]
+    private void UngroupSelected()
+    {
+        List<CadEntity> grouped = SelectedEntities
+            .Where(e => e.GroupId.HasValue && !Document.GetEffectiveLayer(e).IsLocked)
+            .ToList();
+        if (grouped.Count == 0)
+        {
+            return;
+        }
+
+        ExecuteCommand(new SetEntityGroupCommand(grouped, null, "Ungroup"));
+        NotifySelectionProperties();
     }
 
     [RelayCommand]
@@ -939,6 +1095,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTrimTool));
         OnPropertyChanged(nameof(IsDimensionTool));
         OnPropertyChanged(nameof(IsTextTool));
+        OnPropertyChanged(nameof(IsHatchTool));
         OnPropertyChanged(nameof(HasContextualOptions));
     }
 
@@ -953,5 +1110,9 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedEntityTypeText));
         OnPropertyChanged(nameof(SelectedEntityLayerName));
         OnPropertyChanged(nameof(SelectedEntityDimensionsText));
+        OnPropertyChanged(nameof(CanGroupSelected));
+        OnPropertyChanged(nameof(CanUngroupSelected));
+        GroupSelectedCommand.NotifyCanExecuteChanged();
+        UngroupSelectedCommand.NotifyCanExecuteChanged();
     }
 }

@@ -146,6 +146,20 @@ flowchart TB
   - Added `0.30 m` (Double Wall) and `0.15 m` (Interior Wall) presets alongside `0.20 m` and `0.10 m`.
   - Refined `ar.json` and `fr.json` labels/tooltips with Algerian 1AS Civil Engineering terms (`منسوخ (طبقة)`, `الإرساء (ACCROBJ)`, `الاستقامة (ORTHO)`, `تقليص (Ajuster)`, `تحريك (Déplacer)`, `مسح (Effacer)`).
 
+### Phase 7 (v1.1b) — Hatching, Lightweight Grouping & Area/Centroid Inspector ✅
+- **Core Geometry, Hatch Entity & Group Command (`src/SpearCAD.Core/`):**
+  - Added `NormalizeDegrees`, `ComputePolygonSignedArea`, `ComputePolygonArea`, `ComputePolygonCentroid`, and `IsPointInPolygon` in `GeometryMath.cs`.
+  - Added `HatchPattern` (`Solid`, `Diagonal45`, `CrossGrid`) and `HatchEntity : CadEntity` (`[JsonDerivedType(typeof(HatchEntity), "hatch")]`) supporting closed polygon and circular boundaries, `Area`, `Centroid`, `HitTest`, grips, `Clone`, and `CopyStateFrom`.
+  - Added nullable `Guid? GroupId` to `CadEntity` (persisted in `.spearcad` JSON and copied in `CopyMetadataTo`/`CopyMetadataFrom`) plus reversible `SetEntityGroupCommand`.
+  - Added `Area` and `Centroid` properties to `RectangleEntity`, `CircleEntity`, and `PolylineEntity` (`null` centroid / `0` area when open).
+  - Updated `SelectionEngine` (`HatchEntity` box intersection + `ExpandGroup` / `ExpandGroups`), `SnapEngine` (`HatchEntity` center/endpoint/quadrant snaps), `GeometryTransformEngine` (`HatchEntity` `Translate`/`Rotate`/`Mirror` with `PatternAngleDegrees` updates, `GroupId` preservation on `RectangleEntity` rotation/mirror, and fresh `GroupId` remapping on `keepOriginals: true`), and `TrimEngine` (`GroupId` preservation on sub-segments/arcs).
+- **Renderer, Tools, UI & Localization (`src/SpearCAD.App/`):**
+  - Added clipped `SKPath` rendering for `HatchEntity` (`Solid`, `Diagonal45`, `CrossGrid`) in `CadCanvasRenderer` with a 400-line safety cap, selection glow, translucent hover previews, and dark/light/white-export print contrast.
+  - Added `HatchTool` (`H`, `DynamicInputMode.HatchSpacing`, smallest-area nested boundary picking) and contextual options bar (`Solid` | `45°` | `Grid` + spacing input).
+  - Wired group-aware selection/toggling in `SelectTool` and `ModifyToolHelper`, plus `Edit → Group (Ctrl+G)` / `Ungroup (Ctrl+Shift+G)` in `MainViewModel` and `MainWindow`.
+  - Added localized `Area` (`m²`), `Centroid`, and `Pattern` readouts in the Properties inspector (wrapped in a `ScrollViewer`) with 100% key parity across `en.json`, `fr.json`, and `ar.json`.
+  - Added `tests/SpearCAD.Tests/HatchAndGroupingTests.cs` (8 new tests covering JSON round-trip, concave/circle hit-test, Area/Centroid, transforms, group Undo/Redo & copy remapping, nested boundary pick, localization, and PNG/SVG export).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -175,7 +189,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **62 / 62 Passed** (`SpearCAD.Tests`)
+- **Tests:** **70 / 70 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -207,7 +221,8 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 4:** Full Trilingual Support (`EN | العربية | FR` with live RTL mirroring & student tooltips), Small Apartment Sample (`F2`), and PNG/SVG Export with white-background print mode.
 - [x] **v1.0.1 Stabilization Pass:** Critical export/input/lifecycle/dimension/snap fixes, `PolylineEntity` & `CircleEntity`/`ArcEntity` trimming, BiDi mixed-text shaping, localized Properties inspector, cached `SKPathEffect` & frozen `SwatchBrush`.
 - [x] **Phase 6 (v1.1a):** Full Layer Manager Dialog (`UpdateLayerCommand` / `RemoveLayerCommand` / `LayerPropertiesDialog` + Active Layer dropdown), Classroom Light/Dark Canvas toggle, `0.30 m`/`0.15 m` wall offset presets, and Algerian 1AS terminology alignment (62 passing tests).
-- [ ] **Phase 6 (v1.1b / Suggested Next):** Extend & Hatch tools, DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
+- [x] **Phase 7 (v1.1b):** Hatching (`HatchEntity` + `HatchTool` + clipped SkiaSharp viewport/PNG/SVG rendering), Lightweight Entity Grouping (`Guid? GroupId`, `SetEntityGroupCommand`, `Ctrl+G`/`Ctrl+Shift+G`, group-aware selection & copy remapping), and Area/Centroid Inspector readouts (70 passing tests).
+- [ ] **Phase 8 (Suggested Next):** Extend tool, DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
 
 ---
 

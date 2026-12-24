@@ -448,7 +448,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
             foreach (CadEntity preview in previews)
             {
-                DrawEntityGeometry(canvas, preview, camera, _strokePaint, drawTextContent: true);
+                DrawEntityGeometry(canvas, preview, camera, _strokePaint, drawTextContent: true, isPreview: true);
             }
 
             _strokePaint.PathEffect = null;
@@ -515,7 +515,8 @@ public sealed class CadCanvasRenderer : IDisposable
         CadEntity entity,
         ViewportCamera camera,
         SKPaint paint,
-        bool drawTextContent)
+        bool drawTextContent,
+        bool isPreview = false)
     {
         Matrix2D w2s = camera.WorldToScreen;
 
@@ -619,7 +620,174 @@ public sealed class CadCanvasRenderer : IDisposable
                 DrawTextEntity(canvas, text, camera, paint.Color);
                 break;
             }
+
+            case HatchEntity hatch:
+            {
+                DrawHatchEntity(canvas, hatch, camera, paint, drawTextContent, isPreview);
+                break;
+            }
         }
+    }
+
+    private void DrawHatchEntity(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        bool drawTextContent,
+        bool isPreview)
+    {
+        Matrix2D w2s = camera.WorldToScreen;
+        using var boundaryPath = new SKPath();
+
+        if (hatch.IsCircular)
+        {
+            float sr = (float)(hatch.CircleRadius * camera.Zoom);
+            if (sr <= 0.1f)
+            {
+                return;
+            }
+
+            Point2D sc = w2s.Transform(hatch.CircleCenter!.Value);
+            boundaryPath.AddCircle((float)sc.X, (float)sc.Y, sr);
+        }
+        else
+        {
+            if (hatch.BoundaryVertices.Count < 3)
+            {
+                return;
+            }
+
+            Point2D first = w2s.Transform(hatch.BoundaryVertices[0]);
+            boundaryPath.MoveTo((float)first.X, (float)first.Y);
+            for (int i = 1; i < hatch.BoundaryVertices.Count; i++)
+            {
+                Point2D next = w2s.Transform(hatch.BoundaryVertices[i]);
+                boundaryPath.LineTo((float)next.X, (float)next.Y);
+            }
+            boundaryPath.Close();
+        }
+
+        if (!drawTextContent)
+        {
+            // Selection glow pass
+            canvas.DrawPath(boundaryPath, paint);
+            return;
+        }
+
+        canvas.Save();
+        canvas.ClipPath(boundaryPath, SKClipOperation.Intersect, antialias: true);
+
+        switch (hatch.Pattern)
+        {
+            case HatchPattern.Solid:
+                _fillPaint.Color = isPreview ? paint.Color.WithAlpha(110) : paint.Color;
+                canvas.DrawPath(boundaryPath, _fillPaint);
+                break;
+
+            case HatchPattern.Diagonal45:
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 45.0 + hatch.PatternAngleDegrees);
+                break;
+
+            case HatchPattern.CrossGrid:
+                DrawClippedHatchLines(canvas, hatch, camera, paint, hatch.PatternAngleDegrees);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 90.0 + hatch.PatternAngleDegrees);
+                break;
+        }
+
+        canvas.Restore();
+
+        if (hatch.Pattern != HatchPattern.Solid || isPreview)
+        {
+            float origWidth = paint.StrokeWidth;
+            SKPathEffect? origEffect = paint.PathEffect;
+            paint.StrokeWidth = Math.Clamp(origWidth * 0.75f, 1.0f, 2.0f);
+            paint.PathEffect = isPreview ? _previewDashEffect : null;
+            canvas.DrawPath(boundaryPath, paint);
+            paint.StrokeWidth = origWidth;
+            paint.PathEffect = origEffect;
+        }
+    }
+
+    private static void DrawClippedHatchLines(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        double angleDegrees)
+    {
+        BoundingBox2D box = hatch.GetBoundingBox();
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        double rad = GeometryMath.DegreesToRadians(angleDegrees);
+        Vector2D u = Vector2D.FromAngle(rad);
+        Vector2D n = u.Perpendicular();
+
+        ReadOnlySpan<Point2D> corners =
+        [
+            new(box.MinX, box.MinY),
+            new(box.MaxX, box.MinY),
+            new(box.MaxX, box.MaxY),
+            new(box.MinX, box.MaxY)
+        ];
+
+        double minU = double.PositiveInfinity;
+        double maxU = double.NegativeInfinity;
+        double minN = double.PositiveInfinity;
+        double maxN = double.NegativeInfinity;
+
+        foreach (Point2D corner in corners)
+        {
+            var cv = new Vector2D(corner.X, corner.Y);
+            double projU = cv.Dot(u);
+            double projN = cv.Dot(n);
+            if (projU < minU) minU = projU;
+            if (projU > maxU) maxU = projU;
+            if (projN < minN) minN = projN;
+            if (projN > maxN) maxN = projN;
+        }
+
+        double spanN = maxN - minN;
+        if (spanN <= 1e-9)
+        {
+            return;
+        }
+
+        double spacing = Math.Max(0.01, hatch.PatternSpacing);
+        if (spanN / spacing > 400.0)
+        {
+            spacing = spanN / 400.0;
+        }
+
+        Point2D centroid = hatch.Centroid;
+        double originN = new Vector2D(centroid.X, centroid.Y).Dot(n);
+        int kStart = (int)Math.Floor((minN - originN) / spacing);
+        int kEnd = (int)Math.Ceiling((maxN - originN) / spacing);
+
+        float origWidth = paint.StrokeWidth;
+        SKPathEffect? origEffect = paint.PathEffect;
+        paint.StrokeWidth = Math.Clamp(origWidth * 0.7f, 0.8f, 2.0f);
+        paint.PathEffect = null;
+
+        Matrix2D w2s = camera.WorldToScreen;
+        double padU = spacing;
+        Vector2D uStart = u * (minU - padU);
+        Vector2D uEnd = u * (maxU + padU);
+
+        for (int k = kStart; k <= kEnd; k++)
+        {
+            double offsetN = originN + k * spacing;
+            Vector2D nVec = n * offsetN;
+            Point2D p1 = w2s.Transform(Point2D.Zero + uStart + nVec);
+            Point2D p2 = w2s.Transform(Point2D.Zero + uEnd + nVec);
+            canvas.DrawLine((float)p1.X, (float)p1.Y, (float)p2.X, (float)p2.Y, paint);
+        }
+
+        paint.StrokeWidth = origWidth;
+        paint.PathEffect = origEffect;
     }
 
     private void DrawDimensionEntity(

@@ -747,6 +747,7 @@ public partial class SpearCanvasControl : UserControl
                 DynamicInputMode.WidthAndHeight => $"W×H: {_dimensionBuffer}_ m",
                 DynamicInputMode.Angle => $"∠: {_dimensionBuffer}_°",
                 DynamicInputMode.OffsetDistance => $"d: {_dimensionBuffer}_ m",
+                DynamicInputMode.HatchSpacing => $"s: {_dimensionBuffer}_ m",
                 _ => $"L: {_dimensionBuffer}_ m"
             };
         }
@@ -761,6 +762,8 @@ public partial class SpearCanvasControl : UserControl
                     CultureInfo.InvariantCulture, "∠ {0:F1}°", info.PrimaryValue),
                 DynamicInputMode.OffsetDistance => string.Format(
                     CultureInfo.InvariantCulture, "d = {0:F2} m", info.PrimaryValue),
+                DynamicInputMode.HatchSpacing => string.Format(
+                    CultureInfo.InvariantCulture, "s = {0:F2} m", info.PrimaryValue),
                 _ => string.Format(CultureInfo.InvariantCulture, "{0:F2} m", info.PrimaryValue)
             };
         }

@@ -310,6 +310,33 @@ public static class SnapEngine
                     ConsiderCandidate(text.InsertionPoint, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
                 }
                 break;
+
+            case HatchEntity hatch:
+                if ((enabledSnaps & SnapType.Center) != 0 && (hatch.IsCircular || hatch.BoundaryVertices.Count >= 3))
+                {
+                    ConsiderCandidate(hatch.Centroid, SnapType.Center, rawWorldPoint, aperture, ref best);
+                }
+
+                if (hatch.IsCircular)
+                {
+                    if ((enabledSnaps & SnapType.Quadrant) != 0)
+                    {
+                        Point2D c = hatch.CircleCenter!.Value;
+                        double r = hatch.CircleRadius;
+                        ConsiderCandidate(new Point2D(c.X + r, c.Y), SnapType.Quadrant, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(new Point2D(c.X, c.Y + r), SnapType.Quadrant, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(new Point2D(c.X - r, c.Y), SnapType.Quadrant, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(new Point2D(c.X, c.Y - r), SnapType.Quadrant, rawWorldPoint, aperture, ref best);
+                    }
+                }
+                else if ((enabledSnaps & SnapType.Endpoint) != 0)
+                {
+                    foreach (Point2D v in hatch.BoundaryVertices)
+                    {
+                        ConsiderCandidate(v, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
+                    }
+                }
+                break;
         }
 
         _ = basePoint; // Reserved for future entity-specific base-relative snaps

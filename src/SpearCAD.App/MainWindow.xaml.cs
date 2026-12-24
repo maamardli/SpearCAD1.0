@@ -160,6 +160,20 @@ public partial class MainWindow : Window
                     }
                     e.Handled = true;
                     return;
+                case Key.G when shift:
+                    if (_viewModel.UngroupSelectedCommand.CanExecute(null))
+                    {
+                        _viewModel.UngroupSelectedCommand.Execute(null);
+                    }
+                    e.Handled = true;
+                    return;
+                case Key.G:
+                    if (_viewModel.GroupSelectedCommand.CanExecute(null))
+                    {
+                        _viewModel.GroupSelectedCommand.Execute(null);
+                    }
+                    e.Handled = true;
+                    return;
             }
         }
 
@@ -211,6 +225,7 @@ public partial class MainWindow : Window
                 Key.T when shift => "Text",
                 Key.T => "Trim",
                 Key.D => "Dimension",
+                Key.H => "Hatch",
                 _ => null
             };
 

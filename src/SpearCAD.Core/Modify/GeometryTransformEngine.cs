@@ -52,6 +52,20 @@ public static class GeometryTransformEngine
                 text.InsertionPoint += delta;
                 break;
 
+            case HatchEntity hatch:
+                if (hatch.IsCircular)
+                {
+                    hatch.CircleCenter = hatch.CircleCenter!.Value + delta;
+                }
+                else
+                {
+                    for (int i = 0; i < hatch.BoundaryVertices.Count; i++)
+                    {
+                        hatch.BoundaryVertices[i] += delta;
+                    }
+                }
+                break;
+
             default:
                 throw new NotSupportedException($"Translation is not supported for {entity.GetType().Name}.");
         }
@@ -89,7 +103,8 @@ public static class GeometryTransformEngine
                     var rotatedRect = new RectangleEntity(box.Min, box.Width, box.Height)
                     {
                         LayerName = rect.LayerName,
-                        ColorOverride = rect.ColorOverride
+                        ColorOverride = rect.ColorOverride,
+                        GroupId = rect.GroupId
                     };
                     return rotatedRect;
                 }
@@ -97,7 +112,8 @@ public static class GeometryTransformEngine
                 return new PolylineEntity(corners, isClosed: true)
                 {
                     LayerName = rect.LayerName,
-                    ColorOverride = rect.ColorOverride
+                    ColorOverride = rect.ColorOverride,
+                    GroupId = rect.GroupId
                 };
             }
 
@@ -158,6 +174,26 @@ public static class GeometryTransformEngine
                 return copy;
             }
 
+            case HatchEntity hatch:
+            {
+                var copy = (HatchEntity)hatch.Clone();
+                if (copy.IsCircular)
+                {
+                    copy.CircleCenter = GeometryMath.RotatePoint(hatch.CircleCenter!.Value, center, angleRadians);
+                }
+                else
+                {
+                    for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                    {
+                        copy.BoundaryVertices[i] = GeometryMath.RotatePoint(copy.BoundaryVertices[i], center, angleRadians);
+                    }
+                }
+
+                copy.PatternAngleDegrees = GeometryMath.NormalizeDegrees(
+                    hatch.PatternAngleDegrees + GeometryMath.RadiansToDegrees(angleRadians));
+                return copy;
+            }
+
             default:
                 throw new NotSupportedException($"Rotation is not supported for {entity.GetType().Name}.");
         }
@@ -202,14 +238,16 @@ public static class GeometryTransformEngine
                     return new RectangleEntity(box.Min, box.Width, box.Height)
                     {
                         LayerName = rect.LayerName,
-                        ColorOverride = rect.ColorOverride
+                        ColorOverride = rect.ColorOverride,
+                        GroupId = rect.GroupId
                     };
                 }
 
                 return new PolylineEntity(corners, isClosed: true)
                 {
                     LayerName = rect.LayerName,
-                    ColorOverride = rect.ColorOverride
+                    ColorOverride = rect.ColorOverride,
+                    GroupId = rect.GroupId
                 };
             }
 
@@ -256,6 +294,31 @@ public static class GeometryTransformEngine
                 return copy;
             }
 
+            case HatchEntity hatch:
+            {
+                var copy = (HatchEntity)hatch.Clone();
+                if (copy.IsCircular)
+                {
+                    copy.CircleCenter = GeometryMath.MirrorPoint(hatch.CircleCenter!.Value, axisStart, axisEnd);
+                }
+                else
+                {
+                    for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                    {
+                        copy.BoundaryVertices[i] = GeometryMath.MirrorPoint(copy.BoundaryVertices[i], axisStart, axisEnd);
+                    }
+                }
+
+                double axisDeg = GeometryMath.RadiansToDegrees(axisAngle);
+                copy.PatternAngleDegrees = hatch.Pattern switch
+                {
+                    HatchPattern.Diagonal45 => GeometryMath.NormalizeDegrees(2.0 * axisDeg - 90.0 - hatch.PatternAngleDegrees),
+                    HatchPattern.CrossGrid => GeometryMath.NormalizeDegrees(2.0 * axisDeg - hatch.PatternAngleDegrees),
+                    _ => hatch.PatternAngleDegrees
+                };
+                return copy;
+            }
+
             default:
                 throw new NotSupportedException($"Mirror is not supported for {entity.GetType().Name}.");
         }
@@ -279,7 +342,25 @@ public static class GeometryTransformEngine
 
         if (keepOriginals)
         {
-            List<CadEntity> added = originals.Select(transform).ToList();
+            var groupRemap = new Dictionary<Guid, Guid>();
+            var added = new List<CadEntity>(originals.Count);
+            foreach (CadEntity orig in originals)
+            {
+                CadEntity copy = transform(orig);
+                if (orig.GroupId is Guid oldGroupId)
+                {
+                    if (!groupRemap.TryGetValue(oldGroupId, out Guid newGroupId))
+                    {
+                        newGroupId = Guid.NewGuid();
+                        groupRemap[oldGroupId] = newGroupId;
+                    }
+
+                    copy.GroupId = newGroupId;
+                }
+
+                added.Add(copy);
+            }
+
             return new AddEntitiesCommand(document, added, description);
         }
 

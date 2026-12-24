@@ -641,7 +641,8 @@ public static class TrimEngine
         new(source.Center, source.Radius, GeometryMath.NormalizeAngle(startAngle), sweepAngle)
         {
             LayerName = source.LayerName,
-            ColorOverride = source.ColorOverride
+            ColorOverride = source.ColorOverride,
+            GroupId = source.GroupId
         };
 
     private static void CollectIntersectionsWithEntity(
@@ -722,7 +723,8 @@ public static class TrimEngine
         new(start, end)
         {
             LayerName = metadataSource.LayerName,
-            ColorOverride = metadataSource.ColorOverride
+            ColorOverride = metadataSource.ColorOverride,
+            GroupId = metadataSource.GroupId
         };
 
     private static Point2D Lerp(Point2D a, Point2D b, double t) =>
