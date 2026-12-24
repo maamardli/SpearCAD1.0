@@ -36,7 +36,13 @@ public class LocalizationTests
             "قص",
             "أبعاد",
             "التقاط الكائنات",
-            "الرسم المدعم بالحاسوب"
+            "الرسم المدعم بالحاسوب",
+            "منسوخ",
+            "الإرساء",
+            "الاستقامة",
+            "تقليص",
+            "تحريك",
+            "مسح"
         ];
         foreach (string term in expectedArabicTerms)
         {
@@ -56,7 +62,9 @@ public class LocalizationTests
             "Décaler",
             "Ajuster",
             "Cotation",
-            "Accrochage aux objets"
+            "Accrochage aux objets",
+            "ACCROBJ",
+            "Effacer"
         ];
         foreach (string term in expectedFrenchTerms)
         {

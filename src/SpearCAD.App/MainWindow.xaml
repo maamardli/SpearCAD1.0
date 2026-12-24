@@ -104,44 +104,57 @@
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_ResetView]}"
                                   Command="{Binding ResetViewCommand}" />
+                        <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_LightCanvas]}"
+                                  IsCheckable="True"
+                                  IsChecked="{Binding IsLightCanvas, Mode=TwoWay}" />
                     </MenuItem>
                 </Menu>
 
-                <!-- Prominent Language Selector: EN | العربية | FR -->
-                <Border Grid.Column="2"
-                        Background="{StaticResource BgCardBrush}"
-                        BorderBrush="{StaticResource BorderSubtleBrush}"
-                        BorderThickness="1"
-                        CornerRadius="5"
-                        Padding="3,2"
-                        VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton GroupName="Languages"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Content="EN"
-                                     Padding="10,3"
-                                     Margin="1,0"
-                                     IsChecked="{Binding IsEnglish, Mode=OneWay}"
-                                     Command="{Binding SetLanguageCommand}"
-                                     CommandParameter="en" />
-                        <RadioButton GroupName="Languages"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Content="العربية"
-                                     Padding="10,3"
-                                     Margin="1,0"
-                                     IsChecked="{Binding IsArabic, Mode=OneWay}"
-                                     Command="{Binding SetLanguageCommand}"
-                                     CommandParameter="ar" />
-                        <RadioButton GroupName="Languages"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Content="FR"
-                                     Padding="10,3"
-                                     Margin="1,0"
-                                     IsChecked="{Binding IsFrench, Mode=OneWay}"
-                                     Command="{Binding SetLanguageCommand}"
-                                     CommandParameter="fr" />
-                    </StackPanel>
-                </Border>
+                <!-- Classroom Light/Dark Toggle + Language Selector: EN | العربية | FR -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Style="{StaticResource StatusAidToggleStyle}"
+                                  IsChecked="{Binding IsLightCanvas, Mode=TwoWay}"
+                                  Content="{Binding CanvasThemeToggleLabel}"
+                                  ToolTip="{Binding Loc[Tip_LightCanvas]}"
+                                  Padding="10,4"
+                                  Margin="0,0,8,0" />
+
+                    <Border Background="{StaticResource BgCardBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Padding="3,2"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton GroupName="Languages"
+                                         Style="{StaticResource ToolToggleButtonStyle}"
+                                         Content="EN"
+                                         Padding="10,3"
+                                         Margin="1,0"
+                                         IsChecked="{Binding IsEnglish, Mode=OneWay}"
+                                         Command="{Binding SetLanguageCommand}"
+                                         CommandParameter="en" />
+                            <RadioButton GroupName="Languages"
+                                         Style="{StaticResource ToolToggleButtonStyle}"
+                                         Content="العربية"
+                                         Padding="10,3"
+                                         Margin="1,0"
+                                         IsChecked="{Binding IsArabic, Mode=OneWay}"
+                                         Command="{Binding SetLanguageCommand}"
+                                         CommandParameter="ar" />
+                            <RadioButton GroupName="Languages"
+                                         Style="{StaticResource ToolToggleButtonStyle}"
+                                         Content="FR"
+                                         Padding="10,3"
+                                         Margin="1,0"
+                                         IsChecked="{Binding IsFrench, Mode=OneWay}"
+                                         Command="{Binding SetLanguageCommand}"
+                                         CommandParameter="fr" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -186,6 +199,32 @@
                             Content="{Binding Loc[Action_Redo]}"
                             ToolTip="{Binding Loc[Tip_Redo]}"
                             Command="{Binding RedoCommand}" />
+
+                    <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="8,2" />
+
+                    <ComboBox Width="136"
+                              VerticalAlignment="Center"
+                              Margin="0,0,2,0"
+                              ItemsSource="{Binding Layers}"
+                              SelectedValuePath="Name"
+                              SelectedValue="{Binding ActiveLayerName, Mode=TwoWay}"
+                              ToolTip="{Binding Loc[Tip_ActiveLayerCombo]}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="10"
+                                            Height="10"
+                                            CornerRadius="2"
+                                            Margin="0,0,6,0"
+                                            VerticalAlignment="Center"
+                                            Background="{Binding SwatchBrush}" />
+                                    <TextBlock Text="{Binding Name}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
 
                     <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="8,2" />
                 </StackPanel>
@@ -402,7 +441,7 @@
 
         <!-- Left Sidebar: Layers & Properties -->
         <Border DockPanel.Dock="Left"
-                Width="270"
+                Width="295"
                 Background="{StaticResource BgPanelBrush}"
                 BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,0,1,0">
@@ -455,6 +494,8 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
                                             <Border Grid.Column="0"
@@ -477,21 +518,38 @@
                                                                FontSize="12"
                                                                FontWeight="Medium"
                                                                Foreground="{StaticResource TextPrimaryBrush}" />
-                                                    <TextBlock Text="{Binding LineWeightText}"
+                                                    <TextBlock Text="{Binding LineMetaText}"
                                                                FontSize="10"
                                                                Foreground="{StaticResource TextSecondaryBrush}" />
                                                 </StackPanel>
                                             </Button>
 
+                                            <!-- Edit Layer Properties -->
+                                            <Button Grid.Column="2"
+                                                    Style="{StaticResource LayerActionButtonStyle}"
+                                                    Command="{Binding DataContext.EditLayerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip="{Binding DataContext.Loc[Tip_LayerEdit], RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Content="✎" />
+
+                                            <!-- Delete Layer -->
+                                            <Button Grid.Column="3"
+                                                    Style="{StaticResource LayerActionButtonStyle}"
+                                                    Command="{Binding DataContext.DeleteLayerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}"
+                                                    IsEnabled="{Binding CanDelete}"
+                                                    ToolTip="{Binding DataContext.Loc[Tip_LayerDelete], RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    Content="×" />
+
                                             <!-- Visibility Toggle -->
-                                            <ToggleButton Grid.Column="2"
+                                            <ToggleButton Grid.Column="4"
                                                           Style="{StaticResource LayerFlagToggleStyle}"
                                                           IsChecked="{Binding IsVisible, Mode=TwoWay}"
                                                           ToolTip="{Binding DataContext.Loc[Tip_LayerVisible], RelativeSource={RelativeSource AncestorType=Window}}"
                                                           Content="V" />
 
                                             <!-- Lock Toggle -->
-                                            <ToggleButton Grid.Column="3"
+                                            <ToggleButton Grid.Column="5"
                                                           Style="{StaticResource LayerFlagToggleStyle}"
                                                           IsChecked="{Binding IsLocked, Mode=TwoWay}"
                                                           ToolTip="{Binding DataContext.Loc[Tip_LayerLocked], RelativeSource={RelativeSource AncestorType=Window}}"
@@ -717,9 +775,17 @@
                                  BorderThickness="1"
                                  Margin="0,0,8,0" />
                         <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Content="{Binding Loc[Opt_OffsetDoubleExt]}"
+                                Command="{Binding SetOffsetPresetCommand}"
+                                CommandParameter="0.30" />
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
                                 Content="{Binding Loc[Opt_OffsetExt]}"
                                 Command="{Binding SetOffsetPresetCommand}"
                                 CommandParameter="0.20" />
+                        <Button Style="{StaticResource ToolbarButtonStyle}"
+                                Content="{Binding Loc[Opt_OffsetInt15]}"
+                                Command="{Binding SetOffsetPresetCommand}"
+                                CommandParameter="0.15" />
                         <Button Style="{StaticResource ToolbarButtonStyle}"
                                 Content="{Binding Loc[Opt_OffsetInt]}"
                                 Command="{Binding SetOffsetPresetCommand}"
@@ -774,6 +840,7 @@
                                          IsGridSnapEnabled="{Binding IsGridSnapEnabled}"
                                          IsOrthoEnabled="{Binding IsOrthoEnabled}"
                                          IsObjectSnapEnabled="{Binding IsObjectSnapEnabled}"
+                                         IsLightCanvas="{Binding IsLightCanvas}"
                                          Localization="{Binding Loc}"
                                          RenderVersion="{Binding RenderVersion}"
                                          Cursor="Cross" />

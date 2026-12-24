@@ -37,12 +37,18 @@ public sealed class CadCanvasRenderer : IDisposable
     private static readonly SKColor CrossingBorderColor = new(0x22, 0xC5, 0x5E);
 
     private static readonly SKColor SnapMarkerColor = new(0xFA, 0xCC, 0x15);
+    private static readonly SKColor LightSnapMarkerColor = new(0xD9, 0x77, 0x06);
     private static readonly SKColor SnapLabelBgColor = new(0x0F, 0x17, 0x2A, 0xDD);
 
     private static readonly SKColor PreviewColor = new(0x7D, 0xD3, 0xFC);
+    private static readonly SKColor LightPreviewColor = new(0x02, 0x84, 0xC7);
     private static readonly SKColor TrimCutColor = new(0xEF, 0x44, 0x44);
     private static readonly SKColor GuideColor = new(0x94, 0xA3, 0xB8, 0xAA);
+    private static readonly SKColor LightGuideColor = new(0x64, 0x74, 0x8B, 0xCC);
     private static readonly SKColor CrosshairColor = new(0x94, 0xA3, 0xB8, 0x66);
+    private static readonly SKColor LightCrosshairColor = new(0x47, 0x55, 0x69, 0x99);
+    private static readonly SKColor OriginRingColor = new(0xE2, 0xE8, 0xF0);
+    private static readonly SKColor LightOriginRingColor = new(0x1E, 0x29, 0x3B);
 
     private readonly TextShapingService _textShaper;
     private readonly SKFont _labelFont;
@@ -101,23 +107,24 @@ public sealed class CadCanvasRenderer : IDisposable
         IDrawingTool? activeTool,
         SnapResult? activeSnap,
         string? snapLabel,
-        Point2D? cursorScreen)
+        Point2D? cursorScreen,
+        bool isLightCanvas = false)
     {
-        canvas.Clear(BackgroundColor);
+        canvas.Clear(isLightCanvas ? SKColors.White : BackgroundColor);
 
         if (viewportWidthDip <= 1f || viewportHeightDip <= 1f)
         {
             return;
         }
 
-        DrawAdaptiveGrid(canvas, viewportWidthDip, viewportHeightDip, camera);
-        DrawWorldAxes(canvas, viewportWidthDip, viewportHeightDip, camera);
+        DrawAdaptiveGrid(canvas, viewportWidthDip, viewportHeightDip, camera, whiteBackground: isLightCanvas);
+        DrawWorldAxes(canvas, viewportWidthDip, viewportHeightDip, camera, isLightCanvas);
 
         var selectedSet = selectedEntities.Count > 0
             ? new HashSet<CadEntity>(selectedEntities)
             : null;
 
-        DrawDocumentEntities(canvas, document, camera, selectedSet);
+        DrawDocumentEntities(canvas, document, camera, selectedSet, whiteBackground: isLightCanvas);
 
         // Draw Grip Points only when SelectTool is active (no drawing command active).
         if (selectedEntities.Count > 0 && activeTool is SelectTool selectTool)
@@ -132,17 +139,17 @@ public sealed class CadCanvasRenderer : IDisposable
 
         if (activeTool is not null)
         {
-            DrawToolPreview(canvas, activeTool, document, camera);
+            DrawToolPreview(canvas, activeTool, document, camera, isLightCanvas);
         }
 
         if (activeSnap is SnapResult snap)
         {
-            DrawSnapMarker(canvas, snap, snapLabel, camera);
+            DrawSnapMarker(canvas, snap, snapLabel, camera, isLightCanvas);
         }
 
         if (cursorScreen is Point2D cursor)
         {
-            DrawCrosshair(canvas, cursor, viewportWidthDip, viewportHeightDip);
+            DrawCrosshair(canvas, cursor, viewportWidthDip, viewportHeightDip, isLightCanvas);
         }
     }
 
@@ -255,7 +262,7 @@ public sealed class CadCanvasRenderer : IDisposable
         }
     }
 
-    private void DrawWorldAxes(SKCanvas canvas, float width, float height, ViewportCamera camera)
+    private void DrawWorldAxes(SKCanvas canvas, float width, float height, ViewportCamera camera, bool isLightCanvas = false)
     {
         Point2D origin = camera.WorldToScreen.Transform(Point2D.Zero);
         float ox = (float)origin.X;
@@ -278,7 +285,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
         if (ox >= -40f && ox <= width + 40f && oy >= -40f && oy <= height + 40f)
         {
-            _strokePaint.Color = new SKColor(0xE2, 0xE8, 0xF0);
+            _strokePaint.Color = isLightCanvas ? LightOriginRingColor : OriginRingColor;
             _strokePaint.StrokeWidth = 1.5f;
             canvas.DrawCircle(ox, oy, 4f, _strokePaint);
 
@@ -337,33 +344,12 @@ public sealed class CadCanvasRenderer : IDisposable
 
     private static CadColor ResolveEntityColor(CadEntity entity, CadLayer layer, bool whiteBackground)
     {
-        if (!whiteBackground)
+        if (entity.ColorOverride is CadColor overrideColor)
         {
-            return entity.ColorOverride ?? (layer.IsAdaptiveColor ? CadColor.White : layer.Color);
+            return AdjustColorForBackground(overrideColor, isAdaptive: false, whiteBackground);
         }
 
-        if (entity.ColorOverride is null && layer.IsAdaptiveColor)
-        {
-            return CadColor.FromRgb(17, 24, 39);
-        }
-
-        CadColor c = entity.ColorOverride ?? layer.Color;
-        double luminance = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
-        if (luminance > 230.0)
-        {
-            return CadColor.FromRgb(17, 24, 39);
-        }
-
-        if (luminance > 155.0)
-        {
-            return new CadColor(
-                (byte)Math.Round(c.R * 0.62),
-                (byte)Math.Round(c.G * 0.62),
-                (byte)Math.Round(c.B * 0.62),
-                c.A);
-        }
-
-        return c;
+        return AdjustColorForBackground(layer.Color, layer.IsAdaptiveColor, whiteBackground);
     }
 
     private void DrawSelectionMarquee(SKCanvas canvas, SelectionMarquee marquee, ViewportCamera camera)
@@ -404,11 +390,12 @@ public sealed class CadCanvasRenderer : IDisposable
         SKCanvas canvas,
         IDrawingTool activeTool,
         CadDocument document,
-        ViewportCamera camera)
+        ViewportCamera camera,
+        bool isLightCanvas = false)
     {
         if (activeTool.ConstructionGuides.Count > 0)
         {
-            _strokePaint.Color = GuideColor;
+            _strokePaint.Color = isLightCanvas ? LightGuideColor : GuideColor;
             _strokePaint.StrokeWidth = 1f;
             _strokePaint.PathEffect = _guideDashEffect;
 
@@ -447,10 +434,15 @@ public sealed class CadCanvasRenderer : IDisposable
         if (previews.Count > 0)
         {
             CadLayer activeLayer = document.GetLayer(document.ActiveLayerName) ?? new CadLayer();
-            CadColor previewCadColor = activeLayer.IsAdaptiveColor ? CadColor.White : activeLayer.Color;
+            CadColor previewCadColor = AdjustColorForBackground(
+                activeLayer.IsAdaptiveColor ? CadColor.White : activeLayer.Color,
+                activeLayer.IsAdaptiveColor,
+                isLightCanvas);
             SKColor baseColor = new(previewCadColor.R, previewCadColor.G, previewCadColor.B, 220);
 
-            _strokePaint.Color = activeLayer.IsAdaptiveColor ? PreviewColor : baseColor;
+            _strokePaint.Color = activeLayer.IsAdaptiveColor
+                ? (isLightCanvas ? LightPreviewColor : PreviewColor)
+                : baseColor;
             _strokePaint.StrokeWidth = (float)Math.Clamp(activeLayer.LineWeight * 5.0, 1.25, 3.5);
             _strokePaint.PathEffect = _previewDashEffect;
 
@@ -461,6 +453,36 @@ public sealed class CadCanvasRenderer : IDisposable
 
             _strokePaint.PathEffect = null;
         }
+    }
+
+    private static CadColor AdjustColorForBackground(CadColor color, bool isAdaptive, bool whiteBackground)
+    {
+        if (!whiteBackground)
+        {
+            return isAdaptive ? CadColor.White : color;
+        }
+
+        if (isAdaptive)
+        {
+            return CadColor.FromRgb(17, 24, 39);
+        }
+
+        double luminance = 0.299 * color.R + 0.587 * color.G + 0.114 * color.B;
+        if (luminance > 230.0)
+        {
+            return CadColor.FromRgb(17, 24, 39);
+        }
+
+        if (luminance > 155.0)
+        {
+            return new CadColor(
+                (byte)Math.Round(color.R * 0.62),
+                (byte)Math.Round(color.G * 0.62),
+                (byte)Math.Round(color.B * 0.62),
+                color.A);
+        }
+
+        return color;
     }
 
     private void DrawTextSelectionBox(SKCanvas canvas, TextEntity text, ViewportCamera camera)
@@ -717,7 +739,7 @@ public sealed class CadCanvasRenderer : IDisposable
         canvas.DrawRect(rect, _strokePaint);
     }
 
-    private void DrawSnapMarker(SKCanvas canvas, SnapResult snap, string? snapLabel, ViewportCamera camera)
+    private void DrawSnapMarker(SKCanvas canvas, SnapResult snap, string? snapLabel, ViewportCamera camera, bool isLightCanvas = false)
     {
         Point2D sp = camera.WorldToScreen.Transform(snap.Point);
         float x = (float)sp.X;
@@ -725,7 +747,7 @@ public sealed class CadCanvasRenderer : IDisposable
         const float r = 5.5f;
 
         _strokePaint.PathEffect = null;
-        _strokePaint.Color = SnapMarkerColor;
+        _strokePaint.Color = isLightCanvas ? LightSnapMarkerColor : SnapMarkerColor;
         _strokePaint.StrokeWidth = 2f;
 
         switch (snap.Type)
@@ -789,7 +811,7 @@ public sealed class CadCanvasRenderer : IDisposable
         }
     }
 
-    private void DrawCrosshair(SKCanvas canvas, Point2D cursor, float width, float height)
+    private void DrawCrosshair(SKCanvas canvas, Point2D cursor, float width, float height, bool isLightCanvas = false)
     {
         const float arm = 12f;
         float x = (float)cursor.X;
@@ -800,7 +822,7 @@ public sealed class CadCanvasRenderer : IDisposable
         }
 
         _strokePaint.PathEffect = null;
-        _strokePaint.Color = CrosshairColor;
+        _strokePaint.Color = isLightCanvas ? LightCrosshairColor : CrosshairColor;
         _strokePaint.StrokeWidth = 1f;
         canvas.DrawLine(x - arm, y, x + arm, y, _strokePaint);
         canvas.DrawLine(x, y - arm, x, y + arm, _strokePaint);

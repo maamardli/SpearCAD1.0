@@ -6,6 +6,7 @@ using SpearCAD.App.Dialogs;
 using SpearCAD.App.Export;
 using SpearCAD.App.Tools;
 using SpearCAD.App.ViewModels;
+using SpearCAD.Core.Layers;
 using SpearCAD.Core.Serialization;
 
 namespace SpearCAD.App;
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
         _viewModel.PromptExportOptions = ShowExportOptionsDialog;
         _viewModel.PromptExportFile = ShowExportFileDialog;
         _viewModel.PromptTextInput = ShowTextInputDialog;
+        _viewModel.PromptLayerProperties = ShowLayerPropertiesDialog;
+        _viewModel.PromptConfirmDeleteLayer = ConfirmDeleteLayerWithEntities;
         _viewModel.ShowErrorMessage = (title, message) =>
             MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
         _viewModel.MeasureTextWorldWidth = CanvasViewport.MeasureWorldWidth;
@@ -53,6 +56,19 @@ public partial class MainWindow : Window
     {
         var dialog = new TextInputDialog(_viewModel.Loc, initial) { Owner = this };
         return dialog.ShowDialog() == true ? dialog.ResultInput : null;
+    }
+
+    private LayerDialogResult? ShowLayerPropertiesDialog(CadLayer? existingLayer, IReadOnlyCollection<string> existingNames)
+    {
+        var dialog = new LayerPropertiesDialog(_viewModel.Loc, existingNames, existingLayer) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.Result : null;
+    }
+
+    private bool ConfirmDeleteLayerWithEntities(string layerName, int entityCount)
+    {
+        string message = _viewModel.Loc.Format("Dialog_DeleteLayer_ConfirmReassign", layerName, entityCount);
+        string title = _viewModel.Loc["Dialog_DeleteLayer_Title"];
+        return MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
     }
 
     private bool? ShowMirrorConfirmDialog()

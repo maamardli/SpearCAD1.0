@@ -27,6 +27,15 @@ public sealed class LayerItemViewModel : ObservableObject
     public string Name => Model.Name;
     public double LineWeight => Model.LineWeight;
     public string LineWeightText => $"{Model.LineWeight:F2} mm";
+    public LineType LineType => Model.LineType;
+    public bool CanDelete => !string.Equals(Model.Name, CadLayer.DefaultLayerName, StringComparison.OrdinalIgnoreCase);
+
+    public string LineMetaText => Model.LineType switch
+    {
+        LineType.Dashed => $"{Model.LineWeight:F2} mm · - -",
+        LineType.Center => $"{Model.LineWeight:F2} mm · —·—",
+        _ => $"{Model.LineWeight:F2} mm"
+    };
 
     public Brush SwatchBrush
     {
@@ -79,6 +88,12 @@ public sealed class LayerItemViewModel : ObservableObject
 
     public void SyncFromModel()
     {
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(LineWeight));
+        OnPropertyChanged(nameof(LineWeightText));
+        OnPropertyChanged(nameof(LineType));
+        OnPropertyChanged(nameof(LineMetaText));
+        OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(IsVisible));
         OnPropertyChanged(nameof(IsLocked));
         OnPropertyChanged(nameof(SwatchBrush));

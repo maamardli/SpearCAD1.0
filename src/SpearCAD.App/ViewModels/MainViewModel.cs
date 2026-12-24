@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SpearCAD.App.Dialogs;
 using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Tools;
@@ -71,6 +72,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private int _renderVersion;
 
+    [ObservableProperty]
+    private bool _isLightCanvas;
+
     public CommandHistoryManager History { get; } = new();
     public LocalizationService Loc { get; } = new();
     public ObservableCollection<LayerItemViewModel> Layers { get; } = [];
@@ -80,6 +84,8 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<bool, ExportOptions?>? PromptExportOptions { get; set; }
     public Func<string, string, string, string?>? PromptExportFile { get; set; }
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
+    public Func<CadLayer?, IReadOnlyCollection<string>, LayerDialogResult?>? PromptLayerProperties { get; set; }
+    public Func<string, int, bool>? PromptConfirmDeleteLayer { get; set; }
     public Func<string, double, double>? MeasureTextWorldWidth { get; set; }
     public Action<string, string>? ShowErrorMessage { get; set; }
     public Action? RequestCloseWindow { get; set; }
@@ -137,7 +143,22 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string ActiveLayerName => Document.ActiveLayerName;
+    public string ActiveLayerName
+    {
+        get => Document.ActiveLayerName;
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value) ||
+                string.Equals(Document.ActiveLayerName, value, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            SelectLayerByName(value);
+        }
+    }
+
+    public string CanvasThemeToggleLabel => IsLightCanvas ? Loc["Action_DarkCanvas"] : Loc["Action_LightCanvas"];
     public int DocumentEntitiesCount => Document.Entities.Count;
 
     public bool CanUndo => History.CanUndo;
@@ -312,6 +333,12 @@ public sealed partial class MainViewModel : ObservableObject
         BumpRenderVersion();
     }
 
+    partial void OnIsLightCanvasChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanvasThemeToggleLabel));
+        BumpRenderVersion();
+    }
+
     public void UpdateSelection(IReadOnlyList<CadEntity> entities)
     {
         SelectedEntities = entities.Count == 0 ? Array.Empty<CadEntity>() : [.. entities];
@@ -475,6 +502,9 @@ public sealed partial class MainViewModel : ObservableObject
     private void ToggleObjectSnap() => IsObjectSnapEnabled = !IsObjectSnapEnabled;
 
     [RelayCommand]
+    private void ToggleLightCanvas() => IsLightCanvas = !IsLightCanvas;
+
+    [RelayCommand]
     private void SelectLayer(LayerItemViewModel? item)
     {
         if (item is null)
@@ -482,10 +512,20 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        Document.ActiveLayerName = item.Name;
+        SelectLayerByName(item.Name);
+    }
+
+    private void SelectLayerByName(string layerName)
+    {
+        if (Document.GetLayer(layerName) is null)
+        {
+            return;
+        }
+
+        Document.ActiveLayerName = layerName;
         foreach (LayerItemViewModel layerVm in Layers)
         {
-            layerVm.IsActive = ReferenceEquals(layerVm, item);
+            layerVm.IsActive = string.Equals(layerVm.Name, layerName, StringComparison.OrdinalIgnoreCase);
         }
 
         _showingLockedWarning = false;
@@ -497,6 +537,27 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void AddLayer()
     {
+        if (PromptLayerProperties is not null)
+        {
+            IReadOnlyCollection<string> existingNames = Document.Layers.Select(l => l.Name).ToList();
+            LayerDialogResult? dialogResult = PromptLayerProperties(null, existingNames);
+            if (dialogResult is null)
+            {
+                return;
+            }
+
+            var created = new CadLayer(
+                dialogResult.Name,
+                dialogResult.Color,
+                dialogResult.LineWeight,
+                dialogResult.LineType,
+                isVisible: true,
+                isLocked: false,
+                isAdaptiveColor: dialogResult.IsAdaptiveColor);
+            ExecuteCommand(new AddLayerCommand(Document, created, $"Add Layer {created.Name}"));
+            return;
+        }
+
         int index = Layers.Count;
         string name;
         do
@@ -509,6 +570,60 @@ public sealed partial class MainViewModel : ObservableObject
         CadColor color = ExtraLayerPalette[(Layers.Count - 1) % ExtraLayerPalette.Length];
         var layer = new CadLayer(name, color, 0.25, LineType.Continuous);
         ExecuteCommand(new AddLayerCommand(Document, layer, $"Add Layer {name}"));
+    }
+
+    [RelayCommand]
+    private void EditLayer(LayerItemViewModel? item)
+    {
+        if (item is null || PromptLayerProperties is null)
+        {
+            return;
+        }
+
+        IReadOnlyCollection<string> existingNames = Document.Layers.Select(l => l.Name).ToList();
+        LayerDialogResult? dialogResult = PromptLayerProperties(item.Model, existingNames);
+        if (dialogResult is null)
+        {
+            return;
+        }
+
+        var updated = new CadLayer(
+            dialogResult.Name,
+            dialogResult.Color,
+            dialogResult.LineWeight,
+            dialogResult.LineType,
+            isVisible: item.Model.IsVisible,
+            isLocked: item.Model.IsLocked,
+            isAdaptiveColor: dialogResult.IsAdaptiveColor);
+
+        ExecuteCommand(new UpdateLayerCommand(Document, item.Model, updated, $"Edit Layer {updated.Name}"));
+    }
+
+    [RelayCommand]
+    private void DeleteLayer(LayerItemViewModel? item)
+    {
+        if (item is null || !item.CanDelete)
+        {
+            return;
+        }
+
+        int entityCount = Document.Entities.Count(e =>
+            string.Equals(e.LayerName, item.Name, StringComparison.OrdinalIgnoreCase));
+
+        if (entityCount > 0)
+        {
+            bool confirmed = PromptConfirmDeleteLayer?.Invoke(item.Name, entityCount) ?? false;
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        ExecuteCommand(new RemoveLayerCommand(
+            Document,
+            item.Name,
+            reassignEntitiesToDefault: entityCount > 0,
+            $"Delete Layer {item.Name}"));
     }
 
     [RelayCommand]
@@ -740,6 +855,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedEntityTypeText));
         OnPropertyChanged(nameof(SelectedEntityDimensionsText));
         OnPropertyChanged(nameof(MultiSelectionText));
+        OnPropertyChanged(nameof(CanvasThemeToggleLabel));
     }
 
     private void CancelCurrentTool()

@@ -18,6 +18,7 @@
   "Menu_ExportSvg": "Exporter en SVG...",
   "Menu_Exit": "Quitter",
   "Menu_ResetView": "Réinitialiser la vue",
+  "Menu_LightCanvas": "Fond clair (Salle de classe)",
 
   "Tool_Select": "Sélection",
   "Tool_Line": "Ligne",
@@ -35,10 +36,12 @@
   "Tool_Text": "Texte",
 
   "Action_ZoomExtents": "Zoom Étendu (Z)",
-  "Action_Delete": "Supprimer",
+  "Action_Delete": "Effacer",
   "Action_Undo": "Annuler",
   "Action_Redo": "Rétablir",
   "Action_EditText": "Modifier texte",
+  "Action_LightCanvas": "Clair",
+  "Action_DarkCanvas": "Sombre",
 
   "Prompt_Select": "Cliquez sur une entité ou glissez une poignée bleue pour modifier.",
   "Prompt_Line_Start": "Ligne : Cliquez le premier point.",
@@ -99,7 +102,7 @@
 
   "Aid_Grid": "GRILLE (F7)",
   "Aid_Ortho": "ORTHO (F8)",
-  "Aid_Osnap": "Accrochage aux objets (F3)",
+  "Aid_Osnap": "ACCROBJ (F3)",
   "Snap_Endpoint": "Extrémité",
   "Snap_Midpoint": "Milieu",
   "Snap_Center": "Centre",
@@ -108,7 +111,9 @@
   "Snap_Perpendicular": "Perpendiculaire",
 
   "Opt_OffsetDistance": "Décalage (m) :",
+  "Opt_OffsetDoubleExt": "0.30 m (Double mur)",
   "Opt_OffsetExt": "0.20 m (Mur ext.)",
+  "Opt_OffsetInt15": "0.15 m (Mur int.)",
   "Opt_OffsetInt": "0.10 m (Cloison)",
   "Opt_DimMode": "Mode :",
   "Opt_DimAligned": "Alignée",
@@ -134,6 +139,21 @@
   "Dialog_Export_Resolution": "Largeur d'image (PNG) :",
   "Dialog_Export_ExportBtn": "Exporter",
 
+  "Dialog_Layer_TitleNew": "Nouveau calque",
+  "Dialog_Layer_TitleEdit": "Propriétés du calque",
+  "Dialog_Layer_Name": "Nom du calque :",
+  "Dialog_Layer_Color": "Couleur du calque :",
+  "Dialog_Layer_AdaptiveColor": "Contraste adaptatif (blanc sur fond sombre / noir sur fond clair)",
+  "Dialog_Layer_LineType": "Type de trait :",
+  "Dialog_Layer_LineWeight": "Épaisseur du trait :",
+  "LineType_Continuous": "Continu",
+  "LineType_Dashed": "Interrompu (Tirets)",
+  "LineType_Center": "Axe / Mixte (Tiret-Point)",
+  "Error_LayerNameEmpty": "Le nom du calque ne peut pas être vide.",
+  "Error_LayerNameDuplicate": "Un calque portant ce nom existe déjà.",
+  "Dialog_DeleteLayer_Title": "Supprimer le calque",
+  "Dialog_DeleteLayer_ConfirmReassign": "Le calque « {0} » contient {1} entités.\nLes déplacer vers le calque « 0 » et supprimer ce calque ?",
+
   "Tip_New": "Nouveau dessin (Ctrl+N)\nCréer un dessin architectural vierge avec les calques par défaut.",
   "Tip_Open": "Ouvrir (Ctrl+O)\nCharger un fichier de dessin .spearcad existant depuis le disque.",
   "Tip_Save": "Enregistrer (Ctrl+S)\nSauvegarder tous les calques et entités dans le fichier .spearcad actif.",
@@ -155,11 +175,15 @@
   "Tip_Dimension": "Cotation (D)\nMesurer les distances en mètres avec lignes d'attache et hachures à 45°.",
   "Tip_Text": "Texte (Shift+T)\nInsérer une étiquette de pièce multilingue (arabe, français ou anglais).",
   "Tip_ZoomExtents": "Zoom Étendu (Z)\nAjuster la vue pour afficher tout le dessin dans la fenêtre.",
-  "Tip_Delete": "Supprimer (Suppr)\nEffacer toutes les entités sélectionnées sur les calques déverrouillés.",
-  "Tip_AddLayer": "Nouveau calque\nAjouter un calque pour organiser murs, ouvertures, cotations ou annotations.",
+  "Tip_Delete": "Effacer la sélection (Suppr)\nEffacer toutes les entités sélectionnées sur les calques déverrouillés.",
+  "Tip_AddLayer": "Nouveau calque\nOuvrir les propriétés pour créer un nouveau calque de dessin.",
+  "Tip_LayerEdit": "Modifier le calque\nRenommer ce calque ou modifier sa couleur, son type et son épaisseur de trait.",
+  "Tip_LayerDelete": "Supprimer le calque\nSupprimer ce calque (le calque « 0 » est protégé ; les entités sont déplacées vers « 0 »).",
+  "Tip_ActiveLayerCombo": "Calque actif\nChanger rapidement le calque sur lequel seront dessinées les nouvelles entités.",
+  "Tip_LightCanvas": "Fond clair / sombre (Classe)\nBasculer entre le fond sombre et la feuille blanche adaptée au projecteur.",
   "Tip_LayerVisible": "Visibilité du calque (V)\nAfficher ou masquer toutes les entités appartenant à ce calque.",
   "Tip_LayerLocked": "Verrouillage du calque (L)\nVerrouiller pour protéger contre les modifications tout en gardant l'accrochage actif.",
   "Tip_AidGrid": "Grille magnétique (F7)\nAimanter les points saisis sur la grille métrique 1.0 m / 0.10 m.",
   "Tip_AidOrtho": "Mode Orthogonal (F8)\nContraindre le tracé et les déplacements aux axes horizontal (0°) ou vertical (90°).",
-  "Tip_AidOsnap": "Accrochage aux objets — OSNAP (F3)\nAccrocher avec précision aux extrémités, milieux, centres, quadrants, intersections et perpendiculaires."
+  "Tip_AidOsnap": "Accrochage aux objets — ACCROBJ (F3)\nAccrocher avec précision aux extrémités, milieux, centres, quadrants, intersections et perpendiculaires."
 }

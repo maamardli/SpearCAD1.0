@@ -46,7 +46,7 @@ flowchart TB
     end
 
     subgraph Tests["SpearCAD.Tests (xUnit · net10.0-windows)"]
-        Unit["58 Automated Tests (Core Geometry, Engines, App ViewModel, BiDi & Localization)"]
+        Unit["62 Automated Tests (Core Geometry, Engines, App ViewModel, BiDi & Localization)"]
     end
 
     UI --> VM
@@ -135,6 +135,17 @@ flowchart TB
   - Cached all `SKPathEffect` dash instances in `CadCanvasRenderer` (disposed in `Dispose()`), cleared `_strokePaint.PathEffect = null` immediately after each dashed draw, and cached/froze `LayerItemViewModel.SwatchBrush`.
   - Retargeted `SpearCAD.Tests` to `net10.0-windows` (referencing `SpearCAD.App`) and added `AppViewModelAndRenderingTests.cs` alongside `DimensionEntity` rotation and `PolylineEntity` trim regression tests.
 
+### Phase 6 (v1.1a) — Layer Manager, Classroom Light Canvas, Offset Presets & 1AS Terminology ✅
+- **Full Layer Manager & Commands (`src/SpearCAD.Core/Commands/` & `src/SpearCAD.App/Dialogs/`):**
+  - Added reversible `UpdateLayerCommand` (renames propagate to entities & `ActiveLayerName`; guards Layer `"0"` and duplicates) and `RemoveLayerCommand` (protects Layer `"0"`, supports confirmed reassignment of entities to `"0"`, and restores original index on Undo).
+  - Built localized `LayerPropertiesDialog` (name validation, 12-swatch color grid + adaptive toggle, `Continuous`/`Dashed`/`Center` visual line-type previews, and `0.15–0.50 mm` line weights).
+  - Wired `+ Layer`, row Edit (`✎`) / Delete (`×`) buttons, and a top-toolbar Active Layer dropdown in `MainWindow`.
+- **Classroom Light / Dark Canvas (`MainViewModel`, `SpearCanvasControl`, `CadCanvasRenderer`):**
+  - Added `IsLightCanvas` toggle (`View` menu + top bar button) reusing `AdjustColorForBackground` and print-grid contrast with projector-safe axes, guides, snap markers, and crosshair colors.
+- **Offset Presets & Algerian 1AS Terminology:**
+  - Added `0.30 m` (Double Wall) and `0.15 m` (Interior Wall) presets alongside `0.20 m` and `0.10 m`.
+  - Refined `ar.json` and `fr.json` labels/tooltips with Algerian 1AS Civil Engineering terms (`منسوخ (طبقة)`, `الإرساء (ACCROBJ)`, `الاستقامة (ORTHO)`, `تقليص (Ajuster)`, `تحريك (Déplacer)`, `مسح (Effacer)`).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -164,7 +175,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **58 / 58 Passed** (`SpearCAD.Tests`)
+- **Tests:** **62 / 62 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -194,8 +205,9 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 2:** Selection modes (Single 6px, `Shift+Click`, Window/Crossing), direct Blue/Red grip editing, `SnapEngine` (6 OSNAP modes + `F3`/`F7`/`F8`), and Floating Dynamic Dimension Input.
 - [x] **Phase 3:** Undo/Redo Command History (`ICommandAction` / `CommandHistoryManager`), Core Modify Tools (`Move`, `Copy`, `Rotate`, `Mirror`, `Offset`, `Trim`), Architectural Annotations (`DimensionEntity` with 45° ticks & `TextEntity` with `SkiaSharp.HarfBuzz` Arabic shaping).
 - [x] **Phase 4:** Full Trilingual Support (`EN | العربية | FR` with live RTL mirroring & student tooltips), Small Apartment Sample (`F2`), and PNG/SVG Export with white-background print mode.
-- [x] **v1.0.1 Stabilization Pass:** Critical export/input/lifecycle/dimension/snap fixes, `PolylineEntity` trimming, BiDi mixed-text shaping, localized Properties inspector, cached `SKPathEffect` & frozen `SwatchBrush`, and 53 passing tests.
-- [ ] **Phase 5 (Suggested Next):** DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
+- [x] **v1.0.1 Stabilization Pass:** Critical export/input/lifecycle/dimension/snap fixes, `PolylineEntity` & `CircleEntity`/`ArcEntity` trimming, BiDi mixed-text shaping, localized Properties inspector, cached `SKPathEffect` & frozen `SwatchBrush`.
+- [x] **Phase 6 (v1.1a):** Full Layer Manager Dialog (`UpdateLayerCommand` / `RemoveLayerCommand` / `LayerPropertiesDialog` + Active Layer dropdown), Classroom Light/Dark Canvas toggle, `0.30 m`/`0.15 m` wall offset presets, and Algerian 1AS terminology alignment (62 passing tests).
+- [ ] **Phase 6 (v1.1b / Suggested Next):** Extend & Hatch tools, DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
 
 ---
 

@@ -92,6 +92,12 @@ public partial class SpearCanvasControl : UserControl
         typeof(SpearCanvasControl),
         new PropertyMetadata(0, OnVisualStateChanged));
 
+    public static readonly DependencyProperty IsLightCanvasProperty = DependencyProperty.Register(
+        nameof(IsLightCanvas),
+        typeof(bool),
+        typeof(SpearCanvasControl),
+        new PropertyMetadata(false, OnVisualStateChanged));
+
     public CadDocument? Document
     {
         get => (CadDocument?)GetValue(DocumentProperty);
@@ -138,6 +144,12 @@ public partial class SpearCanvasControl : UserControl
     {
         get => (int)GetValue(RenderVersionProperty);
         set => SetValue(RenderVersionProperty, value);
+    }
+
+    public bool IsLightCanvas
+    {
+        get => (bool)GetValue(IsLightCanvasProperty);
+        set => SetValue(IsLightCanvasProperty, value);
     }
 
     public event EventHandler<Point2D>? CursorWorldMoved;
@@ -286,7 +298,8 @@ public partial class SpearCanvasControl : UserControl
             ActiveTool,
             _activeSnap,
             snapLabel,
-            _cursorScreen);
+            _cursorScreen,
+            IsLightCanvas);
 
         canvas.Restore();
     }

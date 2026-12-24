@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using SpearCAD.App.Dialogs;
 using SpearCAD.App.Rendering;
 using SpearCAD.App.ViewModels;
 using SpearCAD.Core.Commands;
@@ -149,5 +150,71 @@ public class AppViewModelAndRenderingTests
 
         Assert.Same(first, second);
         Assert.True(first.IsFrozen);
+    }
+
+    [Fact]
+    public void MainViewModel_IsLightCanvas_TogglesAndBumpsRenderVersion()
+    {
+        var vm = new MainViewModel();
+        Assert.False(vm.IsLightCanvas);
+        Assert.Equal("Light", vm.CanvasThemeToggleLabel);
+        int initialVersion = vm.RenderVersion;
+
+        vm.ToggleLightCanvasCommand.Execute(null);
+
+        Assert.True(vm.IsLightCanvas);
+        Assert.Equal("Dark", vm.CanvasThemeToggleLabel);
+        Assert.True(vm.RenderVersion > initialVersion);
+
+        int afterEnableVersion = vm.RenderVersion;
+        vm.ToggleLightCanvasCommand.Execute(null);
+
+        Assert.False(vm.IsLightCanvas);
+        Assert.True(vm.RenderVersion > afterEnableVersion);
+    }
+
+    [Fact]
+    public void MainViewModel_AddEditDeleteLayer_ExecutesReversibleCommandsViaCallbacks()
+    {
+        var vm = new MainViewModel();
+        int initialLayerCount = vm.Layers.Count;
+
+        // Add Layer via dialog callback
+        vm.PromptLayerProperties = (_, _) =>
+            new LayerDialogResult("AXES", CadColor.FromRgb(239, 68, 68), 0.25, LineType.Center, IsAdaptiveColor: false);
+        vm.AddLayerCommand.Execute(null);
+
+        Assert.Equal(initialLayerCount + 1, vm.Layers.Count);
+        LayerItemViewModel axesVm = vm.Layers.Single(l => l.Name == "AXES");
+        Assert.Equal(LineType.Center, axesVm.LineType);
+        Assert.Equal("AXES", vm.ActiveLayerName);
+
+        // Place an entity on AXES, then edit/rename AXES -> AXES_MAIN
+        vm.ExecuteCommand(new AddEntitiesCommand(vm.Document, [new LineEntity(Point2D.Zero, new Point2D(2, 0)) { LayerName = "AXES" }]));
+        vm.PromptLayerProperties = (_, _) =>
+            new LayerDialogResult("AXES_MAIN", CadColor.Green, 0.35, LineType.Dashed, IsAdaptiveColor: false);
+        vm.EditLayerCommand.Execute(axesVm);
+
+        LayerItemViewModel renamedVm = vm.Layers.Single(l => l.Name == "AXES_MAIN");
+        Assert.Equal(LineType.Dashed, renamedVm.LineType);
+        Assert.Equal("AXES_MAIN", vm.ActiveLayerName);
+        Assert.Equal("AXES_MAIN", vm.Document.Entities[0].LayerName);
+
+        // Cancel delete confirmation keeps layer
+        vm.PromptConfirmDeleteLayer = (_, _) => false;
+        vm.DeleteLayerCommand.Execute(renamedVm);
+        Assert.Contains(vm.Layers, l => l.Name == "AXES_MAIN");
+
+        // Confirm delete reassigns entity to "0" and supports Undo
+        vm.PromptConfirmDeleteLayer = (_, _) => true;
+        vm.DeleteLayerCommand.Execute(renamedVm);
+        Assert.DoesNotContain(vm.Layers, l => l.Name == "AXES_MAIN");
+        Assert.Equal(CadLayer.DefaultLayerName, vm.Document.Entities[0].LayerName);
+        Assert.Equal(CadLayer.DefaultLayerName, vm.ActiveLayerName);
+
+        vm.UndoCommand.Execute(null);
+        Assert.Contains(vm.Layers, l => l.Name == "AXES_MAIN");
+        Assert.Equal("AXES_MAIN", vm.Document.Entities[0].LayerName);
+        Assert.Equal("AXES_MAIN", vm.ActiveLayerName);
     }
 }

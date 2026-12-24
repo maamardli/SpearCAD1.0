@@ -129,4 +129,86 @@ public class CommandHistoryTests
         Assert.False(history.Undo());
         Assert.False(history.Redo());
     }
+
+    [Fact]
+    public void UpdateLayerCommand_UndoAndRedo_RestoresPropertiesRenamedEntitiesAndActiveLayer()
+    {
+        CadDocument doc = CadDocument.CreateDefault();
+        var history = new CommandHistoryManager();
+
+        CadLayer walls = doc.GetLayer("Walls")!;
+        CadColor originalColor = walls.Color;
+        double originalWeight = walls.LineWeight;
+        LineType originalLineType = walls.LineType;
+
+        var wallLine = new LineEntity(Point2D.Zero, new Point2D(5, 0)) { LayerName = "Walls" };
+        doc.AddEntity(wallLine);
+        doc.ActiveLayerName = "Walls";
+
+        // Guards: Layer "0" cannot be renamed; duplicate names are rejected.
+        CadLayer defaultLayer = doc.GetLayer(CadLayer.DefaultLayerName)!;
+        Assert.Throws<InvalidOperationException>(() =>
+            new UpdateLayerCommand(doc, defaultLayer, new CadLayer("RenamedZero", CadColor.White)));
+        Assert.Throws<InvalidOperationException>(() =>
+            new UpdateLayerCommand(doc, walls, new CadLayer("Dimensions", CadColor.FromRgb(239, 68, 68))));
+
+        var red = CadColor.FromRgb(239, 68, 68);
+        var updatedState = new CadLayer("MURS", red, 0.50, LineType.Center, isVisible: true, isLocked: false);
+        history.Execute(new UpdateLayerCommand(doc, walls, updatedState, "Edit Layer MURS"));
+
+        Assert.Equal("MURS", walls.Name);
+        Assert.Equal(red, walls.Color);
+        Assert.Equal(0.50, walls.LineWeight, 6);
+        Assert.Equal(LineType.Center, walls.LineType);
+        Assert.Equal("MURS", wallLine.LayerName);
+        Assert.Equal("MURS", doc.ActiveLayerName);
+
+        Assert.True(history.Undo());
+        Assert.Equal("Walls", walls.Name);
+        Assert.Equal(originalColor, walls.Color);
+        Assert.Equal(originalWeight, walls.LineWeight, 6);
+        Assert.Equal(originalLineType, walls.LineType);
+        Assert.Equal("Walls", wallLine.LayerName);
+        Assert.Equal("Walls", doc.ActiveLayerName);
+
+        Assert.True(history.Redo());
+        Assert.Equal("MURS", walls.Name);
+        Assert.Equal("MURS", wallLine.LayerName);
+        Assert.Equal("MURS", doc.ActiveLayerName);
+    }
+
+    [Fact]
+    public void RemoveLayerCommand_UndoAndRedo_ReassignsEntitiesAndRestoresOrder()
+    {
+        CadDocument doc = CadDocument.CreateDefault();
+        var history = new CommandHistoryManager();
+
+        int originalIndex = doc.Layers.FindIndex(l => l.Name == "Walls");
+        var wallLine = new LineEntity(Point2D.Zero, new Point2D(4, 0)) { LayerName = "Walls" };
+        doc.AddEntity(wallLine);
+        doc.ActiveLayerName = "Walls";
+
+        // Guards: Layer "0" cannot be deleted; non-empty layer requires reassign flag.
+        Assert.Throws<InvalidOperationException>(() =>
+            new RemoveLayerCommand(doc, CadLayer.DefaultLayerName));
+        Assert.Throws<InvalidOperationException>(() =>
+            new RemoveLayerCommand(doc, "Walls", reassignEntitiesToDefault: false));
+
+        history.Execute(new RemoveLayerCommand(doc, "Walls", reassignEntitiesToDefault: true, "Delete Walls"));
+
+        Assert.Null(doc.GetLayer("Walls"));
+        Assert.Equal(CadLayer.DefaultLayerName, wallLine.LayerName);
+        Assert.Equal(CadLayer.DefaultLayerName, doc.ActiveLayerName);
+
+        Assert.True(history.Undo());
+        Assert.NotNull(doc.GetLayer("Walls"));
+        Assert.Equal(originalIndex, doc.Layers.FindIndex(l => l.Name == "Walls"));
+        Assert.Equal("Walls", wallLine.LayerName);
+        Assert.Equal("Walls", doc.ActiveLayerName);
+
+        Assert.True(history.Redo());
+        Assert.Null(doc.GetLayer("Walls"));
+        Assert.Equal(CadLayer.DefaultLayerName, wallLine.LayerName);
+        Assert.Equal(CadLayer.DefaultLayerName, doc.ActiveLayerName);
+    }
 }
