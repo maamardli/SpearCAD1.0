@@ -378,6 +378,63 @@ public static class SnapEngine
                 }
             }
         }
+
+        // Circle–Circle intersections
+        for (int i = 0; i < circles.Count; i++)
+        {
+            CircleEntity c1 = circles[i];
+            BoundingBox2D box1 = c1.GetBoundingBox();
+            for (int j = i + 1; j < circles.Count; j++)
+            {
+                CircleEntity c2 = circles[j];
+                if (!box1.Intersects(c2.GetBoundingBox()))
+                {
+                    continue;
+                }
+
+                foreach (Point2D hit in GeometryMath.IntersectCircles(c1.Center, c1.Radius, c2.Center, c2.Radius))
+                {
+                    ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
+                }
+            }
+
+            // Circle–Arc intersections
+            foreach (ArcEntity arc in arcs)
+            {
+                if (!box1.Intersects(arc.GetBoundingBox()))
+                {
+                    continue;
+                }
+
+                foreach (Point2D hit in GeometryMath.IntersectCircleWithArc(
+                    c1.Center, c1.Radius, arc.Center, arc.Radius, arc.StartAngle, arc.SweepAngle))
+                {
+                    ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
+                }
+            }
+        }
+
+        // Arc–Arc intersections
+        for (int i = 0; i < arcs.Count; i++)
+        {
+            ArcEntity a1 = arcs[i];
+            BoundingBox2D box1 = a1.GetBoundingBox();
+            for (int j = i + 1; j < arcs.Count; j++)
+            {
+                ArcEntity a2 = arcs[j];
+                if (!box1.Intersects(a2.GetBoundingBox()))
+                {
+                    continue;
+                }
+
+                foreach (Point2D hit in GeometryMath.IntersectArcs(
+                    a1.Center, a1.Radius, a1.StartAngle, a1.SweepAngle,
+                    a2.Center, a2.Radius, a2.StartAngle, a2.SweepAngle))
+                {
+                    ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
+                }
+            }
+        }
     }
 
     private static void EvaluatePerpendicularSnaps(

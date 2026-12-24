@@ -227,6 +227,112 @@ public static class GeometryMath
     }
 
     /// <summary>
+    /// Computes all intersection points (0, 1, or 2) between two circles.
+    /// </summary>
+    public static IReadOnlyList<Point2D> IntersectCircles(
+        Point2D c1,
+        double r1,
+        Point2D c2,
+        double r2)
+    {
+        if (r1 <= 1e-12 || r2 <= 1e-12)
+        {
+            return [];
+        }
+
+        Vector2D delta = c2 - c1;
+        double d = delta.Length;
+
+        if (d <= 1e-9 || d > r1 + r2 + 1e-9 || d < Math.Abs(r1 - r2) - 1e-9)
+        {
+            return [];
+        }
+
+        double a = (r1 * r1 - r2 * r2 + d * d) / (2.0 * d);
+        double hSq = r1 * r1 - a * a;
+        if (hSq < -1e-9)
+        {
+            return [];
+        }
+
+        double h = Math.Sqrt(Math.Max(0.0, hSq));
+        Vector2D u = delta / d;
+        Point2D pMid = c1 + u * a;
+
+        if (h <= 1e-7)
+        {
+            return [pMid];
+        }
+
+        Vector2D perp = u.Perpendicular();
+        return [pMid + perp * h, pMid - perp * h];
+    }
+
+    /// <summary>
+    /// Computes all intersection points between a circle and a circular arc.
+    /// </summary>
+    public static IReadOnlyList<Point2D> IntersectCircleWithArc(
+        Point2D circleCenter,
+        double circleRadius,
+        Point2D arcCenter,
+        double arcRadius,
+        double arcStartAngle,
+        double arcSweepAngle)
+    {
+        IReadOnlyList<Point2D> circleHits = IntersectCircles(circleCenter, circleRadius, arcCenter, arcRadius);
+        if (circleHits.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<Point2D>(circleHits.Count);
+        foreach (Point2D pt in circleHits)
+        {
+            double angle = (pt - arcCenter).Angle;
+            if (IsAngleWithinSweep(angle, arcStartAngle, arcSweepAngle, 1e-6))
+            {
+                results.Add(pt);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Computes all intersection points between two circular arcs.
+    /// </summary>
+    public static IReadOnlyList<Point2D> IntersectArcs(
+        Point2D c1,
+        double r1,
+        double s1,
+        double sw1,
+        Point2D c2,
+        double r2,
+        double s2,
+        double sw2)
+    {
+        IReadOnlyList<Point2D> circleHits = IntersectCircles(c1, r1, c2, r2);
+        if (circleHits.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<Point2D>(circleHits.Count);
+        foreach (Point2D pt in circleHits)
+        {
+            double a1 = (pt - c1).Angle;
+            double a2 = (pt - c2).Angle;
+            if (IsAngleWithinSweep(a1, s1, sw1, 1e-6) &&
+                IsAngleWithinSweep(a2, s2, sw2, 1e-6))
+            {
+                results.Add(pt);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
     /// Drops a perpendicular from <paramref name="fromPoint"/> onto segment [a, b].
     /// Returns true if the perpendicular foot lies on the finite segment.
     /// </summary>

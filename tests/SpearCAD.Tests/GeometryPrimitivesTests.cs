@@ -89,4 +89,36 @@ public class GeometryPrimitivesTests
     {
         Assert.Equal(expected, GeometryMath.IsAngleWithinSweep(testAngle, startAngle, sweepAngle));
     }
+
+    [Fact]
+    public void GeometryMath_IntersectCircles_AndArcs_HandleSecantTangentDisjointAndConcentric()
+    {
+        // Two equal circles of radius 5 centered at (0,0) and (6,0) intersect at (3, +4) and (3, -4).
+        IReadOnlyList<Point2D> secant = GeometryMath.IntersectCircles(new Point2D(0, 0), 5.0, new Point2D(6, 0), 5.0);
+        Assert.Equal(2, secant.Count);
+        Assert.Contains(secant, p => p.ApproximatelyEquals(new Point2D(3, 4), 1e-6));
+        Assert.Contains(secant, p => p.ApproximatelyEquals(new Point2D(3, -4), 1e-6));
+
+        // Externally tangent at (5, 0)
+        IReadOnlyList<Point2D> tangent = GeometryMath.IntersectCircles(new Point2D(0, 0), 5.0, new Point2D(8, 0), 3.0);
+        Point2D tangentHit = Assert.Single(tangent);
+        Assert.True(tangentHit.ApproximatelyEquals(new Point2D(5, 0), 1e-6));
+
+        // Disjoint, concentric, and contained circles return empty
+        Assert.Empty(GeometryMath.IntersectCircles(new Point2D(0, 0), 2.0, new Point2D(10, 0), 2.0));
+        Assert.Empty(GeometryMath.IntersectCircles(new Point2D(0, 0), 2.0, new Point2D(0, 0), 5.0));
+        Assert.Empty(GeometryMath.IntersectCircles(new Point2D(0, 0), 10.0, new Point2D(1, 0), 2.0));
+
+        // Circle with upper-half arc at (6,0) R=5 only keeps (3, 4)
+        IReadOnlyList<Point2D> circleArc = GeometryMath.IntersectCircleWithArc(
+            new Point2D(0, 0), 5.0,
+            new Point2D(6, 0), 5.0, 0.0, Math.PI);
+        Point2D upperOnly = Assert.Single(circleArc);
+        Assert.True(upperOnly.ApproximatelyEquals(new Point2D(3, 4), 1e-6));
+
+        // Arc-Arc with lower-half arc at (0,0) excludes (3, 4)
+        Assert.Empty(GeometryMath.IntersectArcs(
+            new Point2D(0, 0), 5.0, Math.PI, Math.PI,
+            new Point2D(6, 0), 5.0, 0.0, Math.PI));
+    }
 }

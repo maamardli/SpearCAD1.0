@@ -422,7 +422,16 @@ public sealed class CadCanvasRenderer : IDisposable
             _strokePaint.PathEffect = null;
         }
 
-        if (activeTool.HighlightedCutSegment is (Point2D cutA, Point2D cutB))
+        if (activeTool.HighlightedCutEntity is CadEntity cutEntity)
+        {
+            _strokePaint.Color = TrimCutColor;
+            _strokePaint.StrokeWidth = 3.5f;
+            _strokePaint.PathEffect = _crossingDashEffect;
+
+            DrawEntityGeometry(canvas, cutEntity, camera, _strokePaint, drawTextContent: false);
+            _strokePaint.PathEffect = null;
+        }
+        else if (activeTool.HighlightedCutSegment is (Point2D cutA, Point2D cutB))
         {
             _strokePaint.Color = TrimCutColor;
             _strokePaint.StrokeWidth = 3.5f;

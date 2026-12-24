@@ -6,8 +6,8 @@ using SpearCAD.Core.Modify;
 namespace SpearCAD.App.Tools;
 
 /// <summary>
-/// Interactive Trim tool: hover highlights the exact cut segment in red, and clicking splits
-/// Lines, Rectangles, or Polylines (auto-converting multi-segment shapes into LineEntities) to create door/window openings.
+/// Interactive Trim tool: hover highlights the exact cut segment or arc in red, and clicking splits
+/// Lines, Rectangles, Polylines, Circles, or Arcs to create door/window openings and clean intersections.
 /// </summary>
 public sealed class TrimTool : IDrawingTool
 {
@@ -20,6 +20,9 @@ public sealed class TrimTool : IDrawingTool
 
     public (Point2D Start, Point2D End)? HighlightedCutSegment =>
         _hoverTrim is TrimResult t ? (t.CutStart, t.CutEnd) : null;
+
+    public SpearCAD.Core.Entities.CadEntity? HighlightedCutEntity =>
+        _hoverTrim?.CutPreviewEntity;
 
     public void OnMouseDown(Point2D worldPoint, ToolMouseButton button, ToolContext context)
     {

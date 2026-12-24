@@ -160,4 +160,23 @@ public class SnapEngineTests
         Assert.True(orthoGrid.UsedGridSnap);
         Assert.True(orthoGrid.Point.ApproximatelyEquals(new Point2D(3.50, 0.25)));
     }
+
+    [Fact]
+    public void FindBestObjectSnap_Intersection_DetectsCircleCircleAndCircleArcIntersections()
+    {
+        CadDocument doc = CadDocument.CreateDefault();
+        doc.AddEntity(new CircleEntity(new Point2D(0, 0), 5.0));
+        doc.AddEntity(new CircleEntity(new Point2D(6, 0), 5.0));
+        doc.AddEntity(new ArcEntity(new Point2D(0, 6), 5.0, -Math.PI, Math.PI));
+
+        SnapResult? circleCircle = SnapEngine.FindBestObjectSnap(doc, new Point2D(3.05, -3.95), 0.25, SnapType.Intersection);
+        Assert.NotNull(circleCircle);
+        Assert.Equal(SnapType.Intersection, circleCircle.Value.Type);
+        Assert.True(circleCircle.Value.Point.ApproximatelyEquals(new Point2D(3.0, -4.0), 1e-6));
+
+        SnapResult? circleArc = SnapEngine.FindBestObjectSnap(doc, new Point2D(3.95, 2.95), 0.25, SnapType.Intersection);
+        Assert.NotNull(circleArc);
+        Assert.Equal(SnapType.Intersection, circleArc.Value.Type);
+        Assert.True(circleArc.Value.Point.ApproximatelyEquals(new Point2D(4.0, 3.0), 1e-6));
+    }
 }

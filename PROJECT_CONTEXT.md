@@ -46,7 +46,7 @@ flowchart TB
     end
 
     subgraph Tests["SpearCAD.Tests (xUnit · net10.0-windows)"]
-        Unit["53 Automated Tests (Core Geometry, Engines, App ViewModel, BiDi & Localization)"]
+        Unit["58 Automated Tests (Core Geometry, Engines, App ViewModel, BiDi & Localization)"]
     end
 
     UI --> VM
@@ -128,7 +128,7 @@ flowchart TB
   - Updated `GeometryTransformEngine.Rotate` on `DimensionEntity` to swap `Horizontal` ↔ `Vertical` on odd 90° multiples and switch to `Aligned` on non-orthogonal angles.
   - Updated `CadCanvasRenderer.DrawSnapMarker` to measure snap label widths via HarfBuzz `SKShaper` instead of unshaped `SKFont.MeasureText`.
 - **Apartment Workflow & Localization:**
-  - Extended `TrimEngine` to trim open and closed `PolylineEntity` segments (converting to `LineEntity` segments for reversible door/window cuts).
+  - Extended `TrimEngine` to trim open and closed `PolylineEntity` segments (converting to `LineEntity` segments for reversible door/window cuts), as well as `CircleEntity` and `ArcEntity` (converting trimmed circles into `ArcEntity` segments with curved red hover previews and Circle–Circle / Circle–Arc / Arc–Arc `SnapEngine` intersection support).
   - Added UAX #9-aligned BiDi directional run segmentation in `TextShapingService` so mixed Arabic RTL + digits/Latin LTR labels render accurately on the viewport and in PNG/SVG export.
   - Localized all Properties inspector labels (`Prop_Corner`, `Prop_Vertices`, `Prop_Closed`, `Prop_Open`, `Prop_TotalLength`, `Prop_Center`, `Prop_Sweep`, `Prop_ArcLength`, and `DimensionMode`) across `en.json`, `fr.json`, and `ar.json` with live refresh on `SetLanguage`.
 - **Rendering Performance & Tests:**
@@ -164,7 +164,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **53 / 53 Passed** (`SpearCAD.Tests`)
+- **Tests:** **58 / 58 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:

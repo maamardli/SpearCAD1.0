@@ -6,22 +6,24 @@ using SpearCAD.Core.Layers;
 namespace SpearCAD.Core.Modify;
 
 /// <summary>
-/// Result of trimming a <see cref="LineEntity"/>, <see cref="RectangleEntity"/>, or <see cref="PolylineEntity"/> edge
-/// between intersections with other drawing geometry.
+/// Result of trimming a <see cref="LineEntity"/>, <see cref="RectangleEntity"/>, <see cref="PolylineEntity"/>,
+/// <see cref="CircleEntity"/>, or <see cref="ArcEntity"/> between intersections with other drawing geometry.
 /// </summary>
 public sealed record TrimResult(
     CadEntity TargetEntity,
     Point2D CutStart,
     Point2D CutEnd,
-    IReadOnlyList<CadEntity> ReplacementEntities);
+    IReadOnlyList<CadEntity> ReplacementEntities,
+    CadEntity? CutPreviewEntity = null);
 
 /// <summary>
-/// Splits a Line, Rectangle, or Polyline edge at intersections with visible document geometry
-/// to cut openings for doors, windows, and clean wall junctions.
+/// Splits a Line, Rectangle, Polyline, Circle, or Arc at intersections with visible document geometry
+/// to cut openings for doors, windows, and clean wall or curve junctions.
 /// </summary>
 public static class TrimEngine
 {
     private const double ParameterEpsilon = 1e-5;
+    private const double AngleEpsilon = 1e-5;
 
     public static bool TryTrim(
         CadDocument document,
@@ -44,6 +46,12 @@ public static class TrimEngine
 
         switch (target)
         {
+            case CircleEntity circle:
+                return TryTrimCircle(document, circle, clickWorldPoint, out result);
+
+            case ArcEntity arc:
+                return TryTrimArc(document, arc, clickWorldPoint, out result);
+
             case LineEntity line:
                 segA = line.Start;
                 segB = line.End;
@@ -103,7 +111,172 @@ public static class TrimEngine
             replacements.Add(CreateSubSegment(cutEnd, segB, target));
         }
 
-        result = new TrimResult(target, cutStart, cutEnd, replacements);
+        result = new TrimResult(target, cutStart, cutEnd, replacements, new LineEntity(cutStart, cutEnd));
+        return true;
+    }
+
+    private static bool TryTrimCircle(
+        CadDocument document,
+        CircleEntity circle,
+        Point2D clickWorldPoint,
+        out TrimResult? result)
+    {
+        result = null;
+        if (circle.Radius <= 1e-9)
+        {
+            return false;
+        }
+
+        List<Point2D> hits = CollectCurveIntersections(document, circle, circle.Center, circle.Radius, null, null);
+        if (hits.Count < 2)
+        {
+            return false;
+        }
+
+        var angles = new List<double>(hits.Count);
+        foreach (Point2D hit in hits)
+        {
+            angles.Add(GeometryMath.NormalizeAngle((hit - circle.Center).Angle));
+        }
+
+        angles.Sort();
+
+        var unique = new List<double>(angles.Count);
+        foreach (double angle in angles)
+        {
+            if (unique.Count == 0 || angle - unique[^1] > AngleEpsilon)
+            {
+                unique.Add(angle);
+            }
+        }
+
+        while (unique.Count >= 2 && (GeometryMath.TwoPi - (unique[^1] - unique[0])) <= AngleEpsilon)
+        {
+            unique.RemoveAt(unique.Count - 1);
+        }
+
+        if (unique.Count < 2)
+        {
+            return false;
+        }
+
+        double clickAngle = GeometryMath.NormalizeAngle((clickWorldPoint - circle.Center).Angle);
+        int sectorIndex = unique.Count - 1;
+        if (clickAngle >= unique[0] && clickAngle < unique[^1])
+        {
+            for (int i = 0; i < unique.Count - 1; i++)
+            {
+                if (clickAngle >= unique[i] && clickAngle < unique[i + 1])
+                {
+                    sectorIndex = i;
+                    break;
+                }
+            }
+        }
+
+        double cutStartAngle = unique[sectorIndex];
+        double cutEndAngle = unique[(sectorIndex + 1) % unique.Count];
+        double cutSweep = sectorIndex == unique.Count - 1
+            ? (GeometryMath.TwoPi - cutStartAngle) + cutEndAngle
+            : cutEndAngle - cutStartAngle;
+        double remainingSweep = GeometryMath.TwoPi - cutSweep;
+
+        if (cutSweep <= AngleEpsilon || remainingSweep <= AngleEpsilon)
+        {
+            return false;
+        }
+
+        var remainingArc = new ArcEntity(circle.Center, circle.Radius, cutEndAngle, remainingSweep)
+        {
+            LayerName = circle.LayerName,
+            ColorOverride = circle.ColorOverride
+        };
+
+        var cutPreview = new ArcEntity(circle.Center, circle.Radius, cutStartAngle, cutSweep);
+        Point2D cutStart = circle.Center + Vector2D.FromAngle(cutStartAngle, circle.Radius);
+        Point2D cutEnd = circle.Center + Vector2D.FromAngle(cutEndAngle, circle.Radius);
+
+        result = new TrimResult(circle, cutStart, cutEnd, [remainingArc], cutPreview);
+        return true;
+    }
+
+    private static bool TryTrimArc(
+        CadDocument document,
+        ArcEntity arc,
+        Point2D clickWorldPoint,
+        out TrimResult? result)
+    {
+        result = null;
+        if (arc.Radius <= 1e-9 || Math.Abs(arc.SweepAngle) <= 1e-6)
+        {
+            return false;
+        }
+
+        List<Point2D> hits = CollectCurveIntersections(
+            document,
+            arc,
+            arc.Center,
+            arc.Radius,
+            arc.StartAngle,
+            arc.SweepAngle);
+
+        if (hits.Count == 0)
+        {
+            return false;
+        }
+
+        var interiorParams = new List<double>(hits.Count);
+        foreach (Point2D hit in hits)
+        {
+            double angle = (hit - arc.Center).Angle;
+            if (TryGetArcProgress(angle, arc.StartAngle, arc.SweepAngle, out double u))
+            {
+                interiorParams.Add(u);
+            }
+        }
+
+        List<double> cuts = BuildSortedCutList(interiorParams);
+        if (cuts.Count < 3)
+        {
+            return false;
+        }
+
+        double clickAngle = (clickWorldPoint - arc.Center).Angle;
+        if (!TryGetArcProgress(clickAngle, arc.StartAngle, arc.SweepAngle, out double uClick))
+        {
+            uClick = clickWorldPoint.DistanceTo(arc.StartPoint) <= clickWorldPoint.DistanceTo(arc.EndPoint)
+                ? 0.0
+                : 1.0;
+        }
+
+        int intervalIndex = FindContainingInterval(cuts, uClick);
+        if (intervalIndex < 0)
+        {
+            return false;
+        }
+
+        double uStart = cuts[intervalIndex];
+        double uEnd = cuts[intervalIndex + 1];
+
+        var replacements = new List<CadEntity>(2);
+        if (uStart > ParameterEpsilon)
+        {
+            replacements.Add(CreateSubArc(arc, arc.StartAngle, arc.SweepAngle * uStart));
+        }
+
+        if (1.0 - uEnd > ParameterEpsilon)
+        {
+            double tailStart = GeometryMath.NormalizeAngle(arc.StartAngle + arc.SweepAngle * uEnd);
+            replacements.Add(CreateSubArc(arc, tailStart, arc.SweepAngle * (1.0 - uEnd)));
+        }
+
+        double cutStartAngle = GeometryMath.NormalizeAngle(arc.StartAngle + arc.SweepAngle * uStart);
+        double cutSweep = arc.SweepAngle * (uEnd - uStart);
+        Point2D cutStart = arc.PointAtAngle(arc.StartAngle + arc.SweepAngle * uStart);
+        Point2D cutEnd = arc.PointAtAngle(arc.StartAngle + arc.SweepAngle * uEnd);
+        var cutPreview = new ArcEntity(arc.Center, arc.Radius, cutStartAngle, cutSweep);
+
+        result = new TrimResult(arc, cutStart, cutEnd, replacements, cutPreview);
         return true;
     }
 
@@ -115,7 +288,7 @@ public static class TrimEngine
         for (int i = document.Entities.Count - 1; i >= 0; i--)
         {
             CadEntity entity = document.Entities[i];
-            if (entity is not (LineEntity or RectangleEntity or PolylineEntity))
+            if (entity is not (LineEntity or RectangleEntity or PolylineEntity or CircleEntity or ArcEntity))
             {
                 continue;
             }
@@ -276,9 +449,15 @@ public static class TrimEngine
         }
 
         interiorParams.Sort();
+        return BuildSortedCutList(interiorParams);
+    }
 
-        var cuts = new List<double>(interiorParams.Count + 2) { 0.0 };
-        foreach (double t in interiorParams)
+    private static List<double> BuildSortedCutList(List<double> sortedOrUnsortedParams)
+    {
+        sortedOrUnsortedParams.Sort();
+
+        var cuts = new List<double>(sortedOrUnsortedParams.Count + 2) { 0.0 };
+        foreach (double t in sortedOrUnsortedParams)
         {
             if (t <= ParameterEpsilon || t >= 1.0 - ParameterEpsilon)
             {
@@ -302,6 +481,168 @@ public static class TrimEngine
 
         return cuts;
     }
+
+    private static List<Point2D> CollectCurveIntersections(
+        CadDocument document,
+        CadEntity target,
+        Point2D center,
+        double radius,
+        double? arcStartAngle,
+        double? arcSweepAngle)
+    {
+        var hits = new List<Point2D>();
+        BoundingBox2D targetBox = target.GetBoundingBox().Inflate(1e-6);
+
+        foreach (CadEntity cutter in document.Entities)
+        {
+            if (ReferenceEquals(cutter, target) || cutter.Id == target.Id)
+            {
+                continue;
+            }
+
+            // Locked visible layers still act as valid cutting edges.
+            if (!document.GetEffectiveLayer(cutter).IsVisible)
+            {
+                continue;
+            }
+
+            if (!targetBox.Intersects(cutter.GetBoundingBox()))
+            {
+                continue;
+            }
+
+            switch (cutter)
+            {
+                case LineEntity line:
+                    AddCurveSegmentHits(line.Start, line.End, center, radius, arcStartAngle, arcSweepAngle, hits);
+                    break;
+
+                case RectangleEntity rect:
+                    AddCurveSegmentHits(rect.BottomLeft, rect.BottomRight, center, radius, arcStartAngle, arcSweepAngle, hits);
+                    AddCurveSegmentHits(rect.BottomRight, rect.TopRight, center, radius, arcStartAngle, arcSweepAngle, hits);
+                    AddCurveSegmentHits(rect.TopRight, rect.TopLeft, center, radius, arcStartAngle, arcSweepAngle, hits);
+                    AddCurveSegmentHits(rect.TopLeft, rect.BottomLeft, center, radius, arcStartAngle, arcSweepAngle, hits);
+                    break;
+
+                case PolylineEntity poly when poly.Vertices.Count >= 2:
+                    for (int i = 0; i < poly.Vertices.Count - 1; i++)
+                    {
+                        AddCurveSegmentHits(poly.Vertices[i], poly.Vertices[i + 1], center, radius, arcStartAngle, arcSweepAngle, hits);
+                    }
+
+                    if (poly.IsClosed && poly.Vertices.Count >= 3)
+                    {
+                        AddCurveSegmentHits(poly.Vertices[^1], poly.Vertices[0], center, radius, arcStartAngle, arcSweepAngle, hits);
+                    }
+                    break;
+
+                case CircleEntity otherCircle:
+                    if (arcStartAngle is double sA && arcSweepAngle is double swA)
+                    {
+                        hits.AddRange(GeometryMath.IntersectCircleWithArc(
+                            otherCircle.Center, otherCircle.Radius, center, radius, sA, swA));
+                    }
+                    else
+                    {
+                        hits.AddRange(GeometryMath.IntersectCircles(
+                            center, radius, otherCircle.Center, otherCircle.Radius));
+                    }
+                    break;
+
+                case ArcEntity otherArc:
+                    if (arcStartAngle is double sa && arcSweepAngle is double swa)
+                    {
+                        hits.AddRange(GeometryMath.IntersectArcs(
+                            center, radius, sa, swa,
+                            otherArc.Center, otherArc.Radius, otherArc.StartAngle, otherArc.SweepAngle));
+                    }
+                    else
+                    {
+                        hits.AddRange(GeometryMath.IntersectCircleWithArc(
+                            center, radius, otherArc.Center, otherArc.Radius, otherArc.StartAngle, otherArc.SweepAngle));
+                    }
+                    break;
+            }
+        }
+
+        return hits;
+    }
+
+    private static void AddCurveSegmentHits(
+        Point2D segA,
+        Point2D segB,
+        Point2D center,
+        double radius,
+        double? arcStartAngle,
+        double? arcSweepAngle,
+        List<Point2D> hits)
+    {
+        if (arcStartAngle is double start && arcSweepAngle is double sweep)
+        {
+            hits.AddRange(GeometryMath.IntersectSegmentWithArc(segA, segB, center, radius, start, sweep));
+        }
+        else
+        {
+            hits.AddRange(GeometryMath.IntersectSegmentWithCircle(segA, segB, center, radius));
+        }
+    }
+
+    private static bool TryGetArcProgress(
+        double angleRadians,
+        double startAngle,
+        double sweepAngle,
+        out double progress)
+    {
+        if (Math.Abs(sweepAngle) <= 1e-9)
+        {
+            progress = 0.0;
+            return false;
+        }
+
+        double normStart = GeometryMath.NormalizeAngle(startAngle);
+        double normAngle = GeometryMath.NormalizeAngle(angleRadians);
+
+        if (sweepAngle > 0.0)
+        {
+            double delta = GeometryMath.NormalizeAngle(normAngle - normStart);
+            if (delta >= GeometryMath.TwoPi - AngleEpsilon)
+            {
+                delta = 0.0;
+            }
+
+            if (delta > sweepAngle + AngleEpsilon)
+            {
+                progress = 0.0;
+                return false;
+            }
+
+            progress = Math.Clamp(delta / sweepAngle, 0.0, 1.0);
+            return true;
+        }
+
+        double absSweep = -sweepAngle;
+        double cwDelta = GeometryMath.NormalizeAngle(normStart - normAngle);
+        if (cwDelta >= GeometryMath.TwoPi - AngleEpsilon)
+        {
+            cwDelta = 0.0;
+        }
+
+        if (cwDelta > absSweep + AngleEpsilon)
+        {
+            progress = 0.0;
+            return false;
+        }
+
+        progress = Math.Clamp(cwDelta / absSweep, 0.0, 1.0);
+        return true;
+    }
+
+    private static ArcEntity CreateSubArc(ArcEntity source, double startAngle, double sweepAngle) =>
+        new(source.Center, source.Radius, GeometryMath.NormalizeAngle(startAngle), sweepAngle)
+        {
+            LayerName = source.LayerName,
+            ColorOverride = source.ColorOverride
+        };
 
     private static void CollectIntersectionsWithEntity(
         Point2D segA,
