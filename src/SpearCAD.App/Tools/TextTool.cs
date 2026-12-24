@@ -37,7 +37,8 @@ public sealed class TextTool : IDrawingTool
             worldPoint,
             input.Content,
             input.TextHeight,
-            GeometryMath.DegreesToRadians(input.RotationDegrees))
+            GeometryMath.DegreesToRadians(input.RotationDegrees),
+            input.Alignment)
         {
             LayerName = context.Document.ActiveLayerName,
             MeasuredWidthWorld = measuredWidth

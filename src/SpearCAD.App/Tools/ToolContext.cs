@@ -6,7 +6,11 @@ using SpearCAD.Core.Layers;
 
 namespace SpearCAD.App.Tools;
 
-public sealed record TextDialogInput(string Content, double TextHeight, double RotationDegrees);
+public sealed record TextDialogInput(
+    string Content,
+    double TextHeight,
+    double RotationDegrees,
+    TextAlignment Alignment = TextAlignment.Left);
 
 /// <summary>
 /// Provides drawing tools with controlled access to the active <see cref="CadDocument"/>,

@@ -567,4 +567,178 @@ public static class GeometryMath
 
         return inside;
     }
+
+    /// <summary>
+    /// Intersects a ray starting at <paramref name="rayOrigin"/> along unit direction
+    /// <paramref name="rayUnitDir"/> with finite segment [<paramref name="segA"/>, <paramref name="segB"/>].
+    /// Ignores hits at distance &lt;= <paramref name="minRayDistance"/> so existing endpoint contacts are skipped.
+    /// </summary>
+    public static bool TryIntersectRayWithSegment(
+        Point2D rayOrigin,
+        Vector2D rayUnitDir,
+        Point2D segA,
+        Point2D segB,
+        out double rayDistance,
+        out Point2D intersection,
+        double minRayDistance = 1e-5)
+    {
+        Vector2D s = segB - segA;
+        double denom = rayUnitDir.Cross(s);
+        if (Math.Abs(denom) <= 1e-12)
+        {
+            rayDistance = 0.0;
+            intersection = default;
+            return false;
+        }
+
+        Vector2D diff = segA - rayOrigin;
+        double t = diff.Cross(s) / denom;
+        double u = diff.Cross(rayUnitDir) / denom;
+
+        if (t > minRayDistance && u >= -1e-9 && u <= 1.0 + 1e-9)
+        {
+            rayDistance = t;
+            intersection = rayOrigin + rayUnitDir * t;
+            return true;
+        }
+
+        rayDistance = 0.0;
+        intersection = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Computes all positive ray intersections (distance &gt; <paramref name="minRayDistance"/>)
+    /// between a ray and a circle.
+    /// </summary>
+    public static IReadOnlyList<(double Distance, Point2D Point)> IntersectRayWithCircle(
+        Point2D rayOrigin,
+        Vector2D rayUnitDir,
+        Point2D center,
+        double radius,
+        double minRayDistance = 1e-5)
+    {
+        if (radius <= 1e-12)
+        {
+            return [];
+        }
+
+        Vector2D f = rayOrigin - center;
+        double b = f.Dot(rayUnitDir);
+        double c = f.LengthSquared - radius * radius;
+        double disc = b * b - c;
+
+        if (disc < -1e-9)
+        {
+            return [];
+        }
+
+        double sqrtDisc = Math.Sqrt(Math.Max(0.0, disc));
+        double t1 = -b - sqrtDisc;
+        double t2 = -b + sqrtDisc;
+
+        var hits = new List<(double Distance, Point2D Point)>(2);
+        if (t1 > minRayDistance)
+        {
+            hits.Add((t1, rayOrigin + rayUnitDir * t1));
+        }
+
+        if (Math.Abs(t2 - t1) > 1e-9 && t2 > minRayDistance)
+        {
+            hits.Add((t2, rayOrigin + rayUnitDir * t2));
+        }
+
+        return hits;
+    }
+
+    /// <summary>
+    /// Computes all positive ray intersections with a circular arc within its sweep angle.
+    /// </summary>
+    public static IReadOnlyList<(double Distance, Point2D Point)> IntersectRayWithArc(
+        Point2D rayOrigin,
+        Vector2D rayUnitDir,
+        Point2D center,
+        double radius,
+        double startAngle,
+        double sweepAngle,
+        double minRayDistance = 1e-5)
+    {
+        IReadOnlyList<(double Distance, Point2D Point)> circleHits =
+            IntersectRayWithCircle(rayOrigin, rayUnitDir, center, radius, minRayDistance);
+        if (circleHits.Count == 0)
+        {
+            return [];
+        }
+
+        var hits = new List<(double Distance, Point2D Point)>(circleHits.Count);
+        foreach ((double dist, Point2D pt) in circleHits)
+        {
+            double angle = (pt - center).Angle;
+            if (IsAngleWithinSweep(angle, startAngle, sweepAngle, 1e-6))
+            {
+                hits.Add((dist, pt));
+            }
+        }
+
+        return hits;
+    }
+
+    /// <summary>
+    /// Solves the unique circular arc starting at <paramref name="start"/>, passing through
+    /// <paramref name="through"/>, and ending at <paramref name="end"/>.
+    /// Returns false if the three points are collinear or coincident.
+    /// </summary>
+    public static bool TryComputeArcFromThreePoints(
+        Point2D start,
+        Point2D through,
+        Point2D end,
+        out Point2D center,
+        out double radius,
+        out double startAngle,
+        out double sweepAngle)
+    {
+        center = default;
+        radius = 0.0;
+        startAngle = 0.0;
+        sweepAngle = 0.0;
+
+        double d = 2.0 * (
+            start.X * (through.Y - end.Y) +
+            through.X * (end.Y - start.Y) +
+            end.X * (start.Y - through.Y));
+
+        if (Math.Abs(d) <= 1e-9)
+        {
+            return false;
+        }
+
+        double s1 = start.X * start.X + start.Y * start.Y;
+        double s2 = through.X * through.X + through.Y * through.Y;
+        double s3 = end.X * end.X + end.Y * end.Y;
+
+        double ux = (s1 * (through.Y - end.Y) + s2 * (end.Y - start.Y) + s3 * (start.Y - through.Y)) / d;
+        double uy = (s1 * (end.X - through.X) + s2 * (start.X - end.X) + s3 * (through.X - start.X)) / d;
+
+        center = new Point2D(ux, uy);
+        radius = center.DistanceTo(start);
+        if (!double.IsFinite(radius) || radius <= 1e-6 || radius > 1e7)
+        {
+            return false;
+        }
+
+        startAngle = NormalizeAngle((start - center).Angle);
+        double midAngle = NormalizeAngle((through - center).Angle);
+        double endAngle = NormalizeAngle((end - center).Angle);
+
+        double ccwMid = NormalizeAngle(midAngle - startAngle);
+        double ccwEnd = NormalizeAngle(endAngle - startAngle);
+
+        if (ccwMid <= 1e-6 || ccwEnd <= 1e-6 || Math.Abs(ccwEnd - ccwMid) <= 1e-6)
+        {
+            return false;
+        }
+
+        sweepAngle = ccwMid < ccwEnd ? ccwEnd : -(TwoPi - ccwEnd);
+        return Math.Abs(sweepAngle) > 1e-5;
+    }
 }

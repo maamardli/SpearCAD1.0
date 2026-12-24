@@ -50,6 +50,11 @@ public sealed class DimensionEntity : CadEntity
 
     public string UnitSuffix { get; set; } = "m";
 
+    /// <summary>
+    /// When false (architectural default), formats clean values like "3.90" instead of "3.90 m".
+    /// </summary>
+    public bool ShowUnitSuffix { get; set; } = false;
+
     public DimensionEntity()
     {
     }
@@ -128,7 +133,9 @@ public sealed class DimensionEntity : CadEntity
         Point2D textAnchor = mid + upNormal * (TextHeight * 0.35);
 
         string suffix = string.IsNullOrWhiteSpace(UnitSuffix) ? "m" : UnitSuffix.Trim();
-        string formatted = string.Format(CultureInfo.InvariantCulture, "{0:F2} {1}", measured, suffix);
+        string formatted = ShowUnitSuffix
+            ? string.Format(CultureInfo.InvariantCulture, "{0:F2} {1}", measured, suffix)
+            : string.Format(CultureInfo.InvariantCulture, "{0:F2}", measured);
 
         return new DimensionLayout(
             d1, d2,
@@ -216,7 +223,8 @@ public sealed class DimensionEntity : CadEntity
         var copy = new DimensionEntity(Point1, Point2, DimensionLinePoint, Mode)
         {
             TextHeight = TextHeight,
-            UnitSuffix = UnitSuffix
+            UnitSuffix = UnitSuffix,
+            ShowUnitSuffix = ShowUnitSuffix
         };
         CopyMetadataTo(copy);
         return copy;
@@ -235,6 +243,7 @@ public sealed class DimensionEntity : CadEntity
         Mode = other.Mode;
         TextHeight = other.TextHeight;
         UnitSuffix = other.UnitSuffix;
+        ShowUnitSuffix = other.ShowUnitSuffix;
         CopyMetadataFrom(other);
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Tools;
+using SpearCAD.Core.Entities;
 
 namespace SpearCAD.App.Dialogs;
 
@@ -19,6 +20,8 @@ public partial class TextInputDialog : Window
         ContentBox.Text = initial?.Content ?? string.Empty;
         HeightBox.Text = (initial?.TextHeight ?? 0.30).ToString("0.00", CultureInfo.InvariantCulture);
         AngleBox.Text = (initial?.RotationDegrees ?? 0.0).ToString("0.#", CultureInfo.InvariantCulture);
+        AlignCenterRadio.IsChecked = initial?.Alignment == SpearCAD.Core.Entities.TextAlignment.Center;
+        AlignLeftRadio.IsChecked = initial?.Alignment != SpearCAD.Core.Entities.TextAlignment.Center;
 
         Loaded += (_, _) =>
         {
@@ -46,7 +49,11 @@ public partial class TextInputDialog : Window
             ? parsedA
             : 0.0;
 
-        ResultInput = new TextDialogInput(content, height, angle);
+        SpearCAD.Core.Entities.TextAlignment alignment = AlignCenterRadio.IsChecked == true
+            ? SpearCAD.Core.Entities.TextAlignment.Center
+            : SpearCAD.Core.Entities.TextAlignment.Left;
+
+        ResultInput = new TextDialogInput(content, height, angle, alignment);
         DialogResult = true;
     }
 }

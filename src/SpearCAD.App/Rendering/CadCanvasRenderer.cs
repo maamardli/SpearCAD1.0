@@ -43,6 +43,7 @@ public sealed class CadCanvasRenderer : IDisposable
     private static readonly SKColor PreviewColor = new(0x7D, 0xD3, 0xFC);
     private static readonly SKColor LightPreviewColor = new(0x02, 0x84, 0xC7);
     private static readonly SKColor TrimCutColor = new(0xEF, 0x44, 0x44);
+    private static readonly SKColor LightExtendColor = new(0x15, 0x80, 0x3D);
     private static readonly SKColor GuideColor = new(0x94, 0xA3, 0xB8, 0xAA);
     private static readonly SKColor LightGuideColor = new(0x64, 0x74, 0x8B, 0xCC);
     private static readonly SKColor CrosshairColor = new(0x94, 0xA3, 0xB8, 0x66);
@@ -426,6 +427,18 @@ public sealed class CadCanvasRenderer : IDisposable
 
             Point2D sA = camera.WorldToScreen.Transform(cutA);
             Point2D sB = camera.WorldToScreen.Transform(cutB);
+            canvas.DrawLine((float)sA.X, (float)sA.Y, (float)sB.X, (float)sB.Y, _strokePaint);
+            _strokePaint.PathEffect = null;
+        }
+
+        if (activeTool.HighlightedExtendSegment is (Point2D extA, Point2D extB))
+        {
+            _strokePaint.Color = isLightCanvas ? LightExtendColor : CrossingBorderColor;
+            _strokePaint.StrokeWidth = 3.0f;
+            _strokePaint.PathEffect = _previewDashEffect;
+
+            Point2D sA = camera.WorldToScreen.Transform(extA);
+            Point2D sB = camera.WorldToScreen.Transform(extB);
             canvas.DrawLine((float)sA.X, (float)sA.Y, (float)sB.X, (float)sB.Y, _strokePaint);
             _strokePaint.PathEffect = null;
         }
@@ -852,7 +865,16 @@ public sealed class CadCanvasRenderer : IDisposable
         Point2D originScreen = camera.WorldToScreen.Transform(text.InsertionPoint);
         float fontSize = (float)(text.TextHeight * camera.Zoom);
         float screenDeg = (float)(-GeometryMath.RadiansToDegrees(text.RotationRadians));
-        _textShaper.DrawShapedWorldText(canvas, text.Content, originScreen, fontSize, screenDeg, color);
+        bool centered = text.Alignment == TextAlignment.Center;
+        _textShaper.DrawShapedWorldText(
+            canvas,
+            text.Content,
+            originScreen,
+            fontSize,
+            screenDeg,
+            color,
+            centerHorizontally: centered,
+            centerVertically: centered);
     }
 
     private void DrawGripHandles(

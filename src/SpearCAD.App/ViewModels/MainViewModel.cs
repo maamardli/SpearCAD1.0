@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly OffsetTool _offsetTool;
     private readonly DimensionTool _dimensionTool;
     private readonly HatchTool _hatchTool;
+    private readonly ArcTool _arcTool;
     private bool _showingLockedWarning;
     private bool _isSampleDocument;
     private string? _statusBannerMessage;
@@ -105,6 +106,12 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(IsDimHorizontal));
             OnPropertyChanged(nameof(IsDimVertical));
         };
+        _dimensionTool.OptionsChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsDimChainMode));
+            OnPropertyChanged(nameof(ShowDimUnitSuffix));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        };
 
         _hatchTool = new HatchTool();
         _hatchTool.OptionsChanged += (_, _) =>
@@ -116,6 +123,15 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(HatchSpacingText));
         };
 
+        _arcTool = new ArcTool();
+        _arcTool.OptionsChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsArcCenterMode));
+            OnPropertyChanged(nameof(IsArcThreePointMode));
+            OnPropertyChanged(nameof(IsArcClockwise));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        };
+
         _tools = new Dictionary<string, IDrawingTool>(StringComparer.OrdinalIgnoreCase)
         {
             ["Select"] = new SelectTool(),
@@ -123,13 +139,14 @@ public sealed partial class MainViewModel : ObservableObject
             ["Rectangle"] = new RectangleTool(),
             ["Polyline"] = new PolylineTool(),
             ["Circle"] = new CircleTool(),
-            ["Arc"] = new ArcTool(),
+            ["Arc"] = _arcTool,
             ["Move"] = new MoveTool(),
             ["Copy"] = new CopyTool(),
             ["Rotate"] = new RotateTool(),
             ["Mirror"] = new MirrorTool(),
             ["Offset"] = _offsetTool,
             ["Trim"] = new TrimTool(),
+            ["Extend"] = new ExtendTool(),
             ["Dimension"] = _dimensionTool,
             ["Text"] = new TextTool(),
             ["Hatch"] = _hatchTool
@@ -382,10 +399,56 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsMirrorTool => ActiveToolId == "Mirror";
     public bool IsOffsetTool => ActiveToolId == "Offset";
     public bool IsTrimTool => ActiveToolId == "Trim";
+    public bool IsExtendTool => ActiveToolId == "Extend";
     public bool IsDimensionTool => ActiveToolId == "Dimension";
     public bool IsTextTool => ActiveToolId == "Text";
     public bool IsHatchTool => ActiveToolId == "Hatch";
-    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool || IsHatchTool;
+    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool || IsHatchTool || IsArcTool;
+
+    public bool IsArcCenterMode => _arcTool.Mode == ArcCreationMode.CenterStartEnd;
+    public bool IsArcThreePointMode => _arcTool.Mode == ArcCreationMode.ThreePoint;
+
+    public bool IsArcClockwise
+    {
+        get => _arcTool.IsClockwise;
+        set
+        {
+            if (_arcTool.IsClockwise != value)
+            {
+                _arcTool.IsClockwise = value;
+                OnPropertyChanged();
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public bool IsDimChainMode
+    {
+        get => _dimensionTool.IsChainMode;
+        set
+        {
+            if (_dimensionTool.IsChainMode != value)
+            {
+                _dimensionTool.IsChainMode = value;
+                OnPropertyChanged();
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public bool ShowDimUnitSuffix
+    {
+        get => _dimensionTool.ShowUnitSuffix;
+        set
+        {
+            if (_dimensionTool.ShowUnitSuffix != value)
+            {
+                _dimensionTool.ShowUnitSuffix = value;
+                OnPropertyChanged();
+                BumpRenderVersion();
+            }
+        }
+    }
 
     public bool IsHatchSolid => _hatchTool.Pattern == HatchPattern.Solid;
     public bool IsHatchDiag45 => _hatchTool.Pattern == HatchPattern.Diagonal45;
@@ -556,6 +619,16 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void SetArcMode(string modeName)
+    {
+        if (Enum.TryParse(modeName, ignoreCase: true, out ArcCreationMode mode))
+        {
+            _arcTool.Mode = mode;
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand]
     private void SetHatchPattern(string patternName)
     {
         if (Enum.TryParse(patternName, ignoreCase: true, out HatchPattern pattern))
@@ -612,7 +685,8 @@ public sealed partial class MainViewModel : ObservableObject
         var initial = new TextDialogInput(
             text.Content,
             text.TextHeight,
-            GeometryMath.RadiansToDegrees(text.RotationRadians));
+            GeometryMath.RadiansToDegrees(text.RotationRadians),
+            text.Alignment);
 
         TextDialogInput? updated = PromptTextInput(initial);
         if (updated is null || string.IsNullOrWhiteSpace(updated.Content))
@@ -625,6 +699,7 @@ public sealed partial class MainViewModel : ObservableObject
         after.Content = updated.Content;
         after.TextHeight = updated.TextHeight;
         after.RotationRadians = GeometryMath.DegreesToRadians(updated.RotationDegrees);
+        after.Alignment = updated.Alignment;
         after.MeasuredWidthWorld = MeasureTextWorldWidth?.Invoke(updated.Content, updated.TextHeight);
 
         ExecuteCommand(new UpdateEntitiesCommand([new EntityStateChange(text, before, after)], "Edit Text"));
@@ -1093,6 +1168,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsMirrorTool));
         OnPropertyChanged(nameof(IsOffsetTool));
         OnPropertyChanged(nameof(IsTrimTool));
+        OnPropertyChanged(nameof(IsExtendTool));
         OnPropertyChanged(nameof(IsDimensionTool));
         OnPropertyChanged(nameof(IsTextTool));
         OnPropertyChanged(nameof(IsHatchTool));

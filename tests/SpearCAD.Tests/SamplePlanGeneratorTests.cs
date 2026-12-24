@@ -46,9 +46,9 @@ public class SamplePlanGeneratorTests
             Assert.Equal(Math.PI * 0.5, arc.SweepAngle, 6);
         });
 
-        // Dimensions include overall 6.00 m and 8.00 m
-        Assert.Contains(dims, d => d.FormattedText == "6.00 m");
-        Assert.Contains(dims, d => d.FormattedText == "8.00 m");
+        // Dimensions include overall 6.00 and 8.00 (clean architectural formatting without unit suffix)
+        Assert.Contains(dims, d => d.FormattedText == "6.00");
+        Assert.Contains(dims, d => d.FormattedText == "8.00");
 
         // Trilingual room labels include Arabic, French, and English
         Assert.Contains(texts, t => t.Content.Contains("قاعة الاستقبال"));

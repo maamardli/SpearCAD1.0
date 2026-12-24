@@ -327,6 +327,13 @@
                                  IsChecked="{Binding IsTrimTool, Mode=OneWay}"
                                  Command="{Binding SelectToolCommand}"
                                  CommandParameter="Trim" />
+                    <RadioButton GroupName="DrawingTools"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Content="{Binding Loc[Tool_Extend]}"
+                                 ToolTip="{Binding Loc[Tip_Extend]}"
+                                 IsChecked="{Binding IsExtendTool, Mode=OneWay}"
+                                 Command="{Binding SelectToolCommand}"
+                                 CommandParameter="Extend" />
 
                     <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="6,2" />
 
@@ -846,6 +853,59 @@
                                      IsChecked="{Binding IsDimVertical, Mode=OneWay}"
                                      Command="{Binding SetDimensionModeCommand}"
                                      CommandParameter="Vertical" />
+
+                        <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="10,2" />
+
+                        <ToggleButton Style="{StaticResource StatusAidToggleStyle}"
+                                      IsChecked="{Binding IsDimChainMode, Mode=TwoWay}"
+                                      Content="{Binding Loc[Opt_DimChain]}"
+                                      Padding="10,3"
+                                      Margin="0,0,10,0" />
+
+                        <CheckBox IsChecked="{Binding ShowDimUnitSuffix, Mode=TwoWay}"
+                                  Content="{Binding Loc[Opt_DimShowUnit]}"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  VerticalAlignment="Center"
+                                  FontSize="12" />
+                    </StackPanel>
+
+                    <!-- Arc Mode Options -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsArcTool}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <TextBlock Text="{Binding Loc[Opt_ArcMode]}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,8,0" />
+                        <RadioButton GroupName="ArcModes"
+                                     Style="{StaticResource ToolToggleButtonStyle}"
+                                     Content="{Binding Loc[Opt_ArcCenterStartEnd]}"
+                                     IsChecked="{Binding IsArcCenterMode, Mode=OneWay}"
+                                     Command="{Binding SetArcModeCommand}"
+                                     CommandParameter="CenterStartEnd" />
+                        <RadioButton GroupName="ArcModes"
+                                     Style="{StaticResource ToolToggleButtonStyle}"
+                                     Content="{Binding Loc[Opt_ArcThreePoint]}"
+                                     IsChecked="{Binding IsArcThreePointMode, Mode=OneWay}"
+                                     Command="{Binding SetArcModeCommand}"
+                                     CommandParameter="ThreePoint" />
+
+                        <ToggleButton Style="{StaticResource StatusAidToggleStyle}"
+                                      IsChecked="{Binding IsArcClockwise, Mode=TwoWay}"
+                                      IsEnabled="{Binding IsArcCenterMode}"
+                                      Content="{Binding Loc[Opt_ArcFlip]}"
+                                      Padding="10,3"
+                                      Margin="10,0,0,0" />
                     </StackPanel>
 
                     <!-- Hatch Pattern Options -->

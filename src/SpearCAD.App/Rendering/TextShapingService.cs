@@ -366,7 +366,8 @@ public sealed class TextShapingService : IDisposable
         float pixelFontSize,
         float screenRotationDegrees,
         SKColor color,
-        bool centerHorizontally = false)
+        bool centerHorizontally = false,
+        bool centerVertically = false)
     {
         if (string.IsNullOrWhiteSpace(text) || pixelFontSize < 2.0f)
         {
@@ -387,6 +388,15 @@ public sealed class TextShapingService : IDisposable
             Color = color
         };
 
+        float baselineY = 0f;
+        if (centerVertically)
+        {
+            float capHeight = font.Metrics.CapHeight > 0.5f
+                ? font.Metrics.CapHeight
+                : pixelFontSize * 0.70f;
+            baselineY = capHeight * 0.5f;
+        }
+
         canvas.Save();
         canvas.Translate((float)screenBaselineOrigin.X, (float)screenBaselineOrigin.Y);
         if (Math.Abs(screenRotationDegrees) > 0.01f)
@@ -397,7 +407,7 @@ public sealed class TextShapingService : IDisposable
         if (runs.Count == 1)
         {
             SKTextAlign align = centerHorizontally ? SKTextAlign.Center : SKTextAlign.Left;
-            canvas.DrawShapedText(_shaper, runs[0].Text, 0f, 0f, align, font, paint);
+            canvas.DrawShapedText(_shaper, runs[0].Text, 0f, baselineY, align, font, paint);
         }
         else
         {
@@ -413,7 +423,7 @@ public sealed class TextShapingService : IDisposable
             float cursorX = centerHorizontally ? -totalWidth * 0.5f : 0f;
             for (int i = 0; i < runs.Count; i++)
             {
-                canvas.DrawShapedText(_shaper, runs[i].Text, cursorX, 0f, SKTextAlign.Left, font, paint);
+                canvas.DrawShapedText(_shaper, runs[i].Text, cursorX, baselineY, SKTextAlign.Left, font, paint);
                 cursorX += widths[i];
             }
         }

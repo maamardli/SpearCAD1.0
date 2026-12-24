@@ -66,6 +66,25 @@
             </StackPanel>
         </Grid>
 
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <TextBlock Text="{Binding Loc[Dialog_Text_Alignment]}"
+                       FontSize="12"
+                       Foreground="{StaticResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0" />
+            <RadioButton x:Name="AlignLeftRadio"
+                         GroupName="TextAlign"
+                         Content="{Binding Loc[Dialog_Text_AlignLeft]}"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         VerticalAlignment="Center"
+                         Margin="0,0,14,0" />
+            <RadioButton x:Name="AlignCenterRadio"
+                         GroupName="TextAlign"
+                         Content="{Binding Loc[Dialog_Text_AlignCenter]}"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         VerticalAlignment="Center" />
+        </StackPanel>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Style="{StaticResource ToolbarButtonStyle}"
                     Content="{Binding Loc[Dialog_Cancel]}"

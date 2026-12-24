@@ -48,21 +48,25 @@ public class TransformAndAnnotationTests
 
         DimensionLayout layout = aligned.ComputeLayout();
         Assert.Equal(5.0, layout.MeasuredDistance, 6);
-        Assert.Equal("5.00 m", layout.FormattedText);
+        Assert.Equal("5.00", layout.FormattedText);
         Assert.Equal(3, aligned.GetGripPoints().Count);
 
         // Horizontal vs Vertical modes on the same diagonal endpoints
         var horiz = new DimensionEntity(new Point2D(0, 0), new Point2D(3, 4), new Point2D(1, 5), DimensionMode.Horizontal);
         Assert.Equal(3.0, horiz.MeasuredDistance, 6);
-        Assert.Equal("3.00 m", horiz.FormattedText);
+        Assert.Equal("3.00", horiz.FormattedText);
 
         var vert = new DimensionEntity(new Point2D(0, 0), new Point2D(3, 4), new Point2D(5, 2), DimensionMode.Vertical);
         Assert.Equal(4.0, vert.MeasuredDistance, 6);
-        Assert.Equal("4.00 m", vert.FormattedText);
+        Assert.Equal("4.00", vert.FormattedText);
 
         // Dragging grip 1 dynamically recalculates measured distance
         horiz.MoveGripPoint(1, new Point2D(6.5, 4));
         Assert.Equal(6.5, horiz.MeasuredDistance, 6);
+        Assert.Equal("6.50", horiz.FormattedText);
+
+        // Opt-in unit suffix
+        horiz.ShowUnitSuffix = true;
         Assert.Equal("6.50 m", horiz.FormattedText);
     }
 
@@ -108,7 +112,7 @@ public class TransformAndAnnotationTests
         var loadedArabic = Assert.IsType<TextEntity>(loaded.Entities[1]);
         var loadedFrench = Assert.IsType<TextEntity>(loaded.Entities[2]);
 
-        Assert.Equal("4.20 m", loadedDim.FormattedText);
+        Assert.Equal("4.20", loadedDim.FormattedText);
         Assert.Equal("غرفة النوم", loadedArabic.Content);
         Assert.Equal(1.80, loadedArabic.MeasuredWidthWorld!.Value, 6);
         Assert.Equal("Salon", loadedFrench.Content);
@@ -131,7 +135,7 @@ public class TransformAndAnnotationTests
             GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI * 0.5));
         Assert.Equal(DimensionMode.Vertical, rot90.Mode);
         Assert.Equal(4.0, rot90.MeasuredDistance, 6);
-        Assert.Equal("4.00 m", rot90.FormattedText);
+        Assert.Equal("4.00", rot90.FormattedText);
 
         var rot180 = Assert.IsType<DimensionEntity>(
             GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI));
@@ -147,7 +151,7 @@ public class TransformAndAnnotationTests
             GeometryTransformEngine.Rotate(horizontal, Point2D.Zero, Math.PI * 0.25));
         Assert.Equal(DimensionMode.Aligned, rot45.Mode);
         Assert.Equal(4.0, rot45.MeasuredDistance, 6);
-        Assert.Equal("4.00 m", rot45.FormattedText);
+        Assert.Equal("4.00", rot45.FormattedText);
 
         var vertical = new DimensionEntity(
             new Point2D(0, 0),

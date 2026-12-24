@@ -160,6 +160,20 @@ flowchart TB
   - Added localized `Area` (`m²`), `Centroid`, and `Pattern` readouts in the Properties inspector (wrapped in a `ScrollViewer`) with 100% key parity across `en.json`, `fr.json`, and `ar.json`.
   - Added `tests/SpearCAD.Tests/HatchAndGroupingTests.cs` (8 new tests covering JSON round-trip, concave/circle hit-test, Area/Centroid, transforms, group Undo/Redo & copy remapping, nested boundary pick, localization, and PNG/SVG export).
 
+### Phase 8 (v1.1c) — Extend Tool, Bidirectional/3-Point Arc, Chained Dimensions & Centered Axis Text ✅
+- **Extend Engine & Tool (`src/SpearCAD.Core/Modify/ExtendEngine.cs` & `src/SpearCAD.App/Tools/ExtendTool.cs`):**
+  - Added ray intersection helpers (`TryIntersectRayWithSegment`, `IntersectRayWithCircle`, `IntersectRayWithArc`) and 3-point circumcircle solver (`TryComputeArcFromThreePoints`) in `GeometryMath.cs`.
+  - Built `ExtendEngine` casting from the closer endpoint of an unlocked visible `LineEntity` to the nearest visible boundary (`Line`, `Rectangle`, `Polyline`, `Circle`, `Arc`), skipping already-touching hits.
+  - Built `ExtendTool` (`X` shortcut) with a green dashed hover preview (`IDrawingTool.HighlightedExtendSegment`) and reversible `UpdateEntitiesCommand` commits.
+- **Bidirectional & 3-Point `ArcTool` (`src/SpearCAD.App/Tools/ArcTool.cs`):**
+  - Added `ArcCreationMode` (`CenterStartEnd`, `ThreePoint`) and `IsClockwise` toggle (`Tab` key flips CCW ↔ CW live without moving WPF focus) in the contextual options strip.
+- **Chained Dimensions & Centered Axis Text (`DimensionEntity`, `DimensionTool`, `TextEntity`, `TextInputDialog`, `TextShapingService`):**
+  - Added `DimensionEntity.ShowUnitSuffix` (default `false` for clean numbers like `3.90`, opt-in `"m"` checkbox) and `DimensionTool.IsChainMode` (`C` key / toggle) to chain facade dimensions seamlessly along the same alignment line.
+  - Added `TextAlignment` (`Left`, `Center`) to `TextEntity`, `TextInputDialog`, and `CadCanvasRenderer`/`TextShapingService` (horizontal + vertical cap-height centering for axis bubbles `1`, `2`, `A`, `B`).
+- **Automated Tests & Localization:**
+  - Added 16 new keys with 100% parity across `en.json`, `fr.json`, and `ar.json`.
+  - Updated `TransformAndAnnotationTests.cs` & `SamplePlanGeneratorTests.cs` for `ShowUnitSuffix = false`, and added `tests/SpearCAD.Tests/Phase8Tests.cs` (6 new tests).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -189,7 +203,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **70 / 70 Passed** (`SpearCAD.Tests`)
+- **Tests:** **76 / 76 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -222,7 +236,8 @@ dotnet run --project src/SpearCAD.App
 - [x] **v1.0.1 Stabilization Pass:** Critical export/input/lifecycle/dimension/snap fixes, `PolylineEntity` & `CircleEntity`/`ArcEntity` trimming, BiDi mixed-text shaping, localized Properties inspector, cached `SKPathEffect` & frozen `SwatchBrush`.
 - [x] **Phase 6 (v1.1a):** Full Layer Manager Dialog (`UpdateLayerCommand` / `RemoveLayerCommand` / `LayerPropertiesDialog` + Active Layer dropdown), Classroom Light/Dark Canvas toggle, `0.30 m`/`0.15 m` wall offset presets, and Algerian 1AS terminology alignment (62 passing tests).
 - [x] **Phase 7 (v1.1b):** Hatching (`HatchEntity` + `HatchTool` + clipped SkiaSharp viewport/PNG/SVG rendering), Lightweight Entity Grouping (`Guid? GroupId`, `SetEntityGroupCommand`, `Ctrl+G`/`Ctrl+Shift+G`, group-aware selection & copy remapping), and Area/Centroid Inspector readouts (70 passing tests).
-- [ ] **Phase 8 (Suggested Next):** Extend tool, DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
+- [x] **Phase 8 (v1.1c):** Extend tool (`Prolonger`, `X`), Bidirectional (`Tab`) & 3-Point `ArcTool`, Chained Dimensions (`C`) with clean unit-less architectural formatting (`ShowUnitSuffix = false`), and Centered Axis Text (`TextAlignment.Center`) (76 passing tests).
+- [ ] **Phase 9 (Suggested Next):** DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
 
 ---
 

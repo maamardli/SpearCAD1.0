@@ -40,6 +40,9 @@ public interface IDrawingTool
     /// <summary>Optional highlighted geometry (e.g., Line or Arc) about to be cut by the Trim tool.</summary>
     CadEntity? HighlightedCutEntity => null;
 
+    /// <summary>Optional projected green dashed extension segment shown by the Extend tool.</summary>
+    (Point2D Start, Point2D End)? HighlightedExtendSegment => null;
+
     /// <summary>Optional temporary construction guide lines (e.g., circle/arc radius guides or grip stretch vector).</summary>
     IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides => [];
 

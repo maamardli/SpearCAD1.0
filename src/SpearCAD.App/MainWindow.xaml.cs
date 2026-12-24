@@ -224,6 +224,7 @@ public partial class MainWindow : Window
                 Key.O => "Offset",
                 Key.T when shift => "Text",
                 Key.T => "Trim",
+                Key.X => "Extend",
                 Key.D => "Dimension",
                 Key.H => "Hatch",
                 _ => null
