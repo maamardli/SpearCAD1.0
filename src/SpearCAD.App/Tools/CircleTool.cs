@@ -16,6 +16,7 @@ public sealed class CircleTool : IDrawingTool
     public string ToolId => "Circle";
     public string NameKey => "Tool_Circle";
     public string StatusPromptKey => _center is null ? "Prompt_Circle_Center" : "Prompt_Circle_Radius";
+    public bool HasActiveOperation => _center is not null;
     public Point2D? BasePoint => _center;
     public CadEntity? PreviewEntity => _preview;
 

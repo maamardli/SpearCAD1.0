@@ -19,6 +19,13 @@ public sealed record PdfSheetLayout(
     string ScaleLabel,
     ViewportCamera Camera);
 
+public sealed record PdfFitAssessment(
+    bool OverflowsFrame,
+    bool OverlapsTitleBlock,
+    double DrawnWidthMm,
+    double DrawnHeightMm,
+    SKRect ProjectedDrawingRectPt);
+
 /// <summary>
 /// Exports a <see cref="CadDocument"/> to high-resolution PNG, vector SVG, or scaled architectural PDF
 /// with an optional Algerian title block (Cartouche / جدول البيانات) via SkiaSharp.
@@ -179,6 +186,40 @@ public static class CadExportService
             camera);
     }
 
+    /// <summary>
+    /// Evaluates whether the drawing extents fit cleanly inside the sheet frame and clear the title block (Cartouche).
+    /// </summary>
+    public static PdfFitAssessment EvaluatePdfFit(BoundingBox2D extents, PdfSheetLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        if (extents.IsEmpty)
+        {
+            extents = new BoundingBox2D(-1.0, -1.0, 9.0, 9.0);
+        }
+
+        Point2D pMin = layout.Camera.WorldToScreen.Transform(new Point2D(extents.MinX, extents.MinY));
+        Point2D pMax = layout.Camera.WorldToScreen.Transform(new Point2D(extents.MaxX, extents.MaxY));
+
+        float left = (float)Math.Min(pMin.X, pMax.X);
+        float right = (float)Math.Max(pMin.X, pMax.X);
+        float top = (float)Math.Min(pMin.Y, pMax.Y);
+        float bottom = (float)Math.Max(pMin.Y, pMax.Y);
+        var projected = new SKRect(left, top, right, bottom);
+
+        double drawnWidthMm = (extents.Width * layout.PointsPerMeter) / PointsPerMillimeter;
+        double drawnHeightMm = (extents.Height * layout.PointsPerMeter) / PointsPerMillimeter;
+
+        bool overflows = projected.Left < layout.FrameRectPt.Left - 0.5f ||
+                         projected.Right > layout.FrameRectPt.Right + 0.5f ||
+                         projected.Top < layout.FrameRectPt.Top - 0.5f ||
+                         projected.Bottom > layout.FrameRectPt.Bottom + 0.5f;
+
+        bool overlapsTb = !layout.TitleBlockRectPt.IsEmpty && projected.IntersectsWith(layout.TitleBlockRectPt);
+
+        return new PdfFitAssessment(overflows, overlapsTb, drawnWidthMm, drawnHeightMm, projected);
+    }
+
     public static void ExportToPdf(CadDocument document, string filePath, PdfExportOptions options)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -299,21 +340,26 @@ public static class CadExportService
             ? DateTime.Today.ToString("yyyy-MM-dd")
             : options.DateText.Trim();
 
-        // Row 1: Drawing Title centered
+        // Row 1: Drawing Title centered and clipped with auto-fit sizing
         string title = string.IsNullOrWhiteSpace(options.DrawingTitle) ? "SpearCAD" : options.DrawingTitle.Trim();
-        float titleW = textShaper.MeasurePixelWidth(title, titleFont);
+        var row1Rect = new SKRect(tb.Left, tb.Top, tb.Right, row1Bottom);
+        canvas.Save();
+        canvas.ClipRect(row1Rect);
+        float maxTitleW = Math.Max(20f, tb.Width - 10f);
+        float titleW = FitFontToWidth(textShaper, title, titleFont, maxTitleW, minSize: 6.0f);
         float titleX = tb.MidX - titleW * 0.5f;
         float titleY = tb.Top + rowH * 0.65f;
         textShaper.DrawShapedText(canvas, title, titleX, titleY, titleFont, valuePaint);
+        canvas.Restore();
 
         // Row 2: School & Class
-        DrawCartoucheCell(canvas, textShaper, new SKRect(tb.Left, row1Bottom, row2SplitX, row2Bottom), labels.School, options.SchoolName, captionFont, valueFont, labelPaint, valuePaint);
-        DrawCartoucheCell(canvas, textShaper, new SKRect(row2SplitX, row1Bottom, tb.Right, row2Bottom), labels.Class, options.ClassName, captionFont, valueFont, labelPaint, valuePaint);
+        DrawCartoucheCell(canvas, textShaper, new SKRect(tb.Left, row1Bottom, row2SplitX, row2Bottom), labels.School, options.SchoolName, captionFont, valueFont, labelPaint, valuePaint, options.IsRtl);
+        DrawCartoucheCell(canvas, textShaper, new SKRect(row2SplitX, row1Bottom, tb.Right, row2Bottom), labels.Class, options.ClassName, captionFont, valueFont, labelPaint, valuePaint, options.IsRtl);
 
         // Row 3: Student, Scale, Date
-        DrawCartoucheCell(canvas, textShaper, new SKRect(tb.Left, row2Bottom, row3Split1X, tb.Bottom), labels.Student, options.StudentName, captionFont, valueFont, labelPaint, valuePaint);
-        DrawCartoucheCell(canvas, textShaper, new SKRect(row3Split1X, row2Bottom, row3Split2X, tb.Bottom), labels.Scale, layout.ScaleLabel, captionFont, valueFont, labelPaint, valuePaint);
-        DrawCartoucheCell(canvas, textShaper, new SKRect(row3Split2X, row2Bottom, tb.Right, tb.Bottom), labels.Date, dateValue, captionFont, valueFont, labelPaint, valuePaint);
+        DrawCartoucheCell(canvas, textShaper, new SKRect(tb.Left, row2Bottom, row3Split1X, tb.Bottom), labels.Student, options.StudentName, captionFont, valueFont, labelPaint, valuePaint, options.IsRtl);
+        DrawCartoucheCell(canvas, textShaper, new SKRect(row3Split1X, row2Bottom, row3Split2X, tb.Bottom), labels.Scale, layout.ScaleLabel, captionFont, valueFont, labelPaint, valuePaint, options.IsRtl);
+        DrawCartoucheCell(canvas, textShaper, new SKRect(row3Split2X, row2Bottom, tb.Right, tb.Bottom), labels.Date, dateValue, captionFont, valueFont, labelPaint, valuePaint, options.IsRtl);
     }
 
     private static void DrawCartoucheCell(
@@ -325,20 +371,50 @@ public static class CadExportService
         SKFont labelFont,
         SKFont valueFont,
         SKPaint labelPaint,
-        SKPaint valuePaint)
+        SKPaint valuePaint,
+        bool isRtl)
     {
         canvas.Save();
         canvas.ClipRect(cell);
 
-        float padX = 5f;
-        textShaper.DrawShapedText(canvas, label, cell.Left + padX, cell.Top + 10f, labelFont, labelPaint);
+        const float padX = 5f;
+        float maxW = Math.Max(10f, cell.Width - 2f * padX);
+
+        float origLabelSize = labelFont.Size;
+        float labelW = FitFontToWidth(textShaper, label, labelFont, maxW, minSize: 5.0f);
+        float labelX = isRtl ? cell.Right - padX - labelW : cell.Left + padX;
+        textShaper.DrawShapedText(canvas, label, labelX, cell.Top + 10f, labelFont, labelPaint);
+        labelFont.Size = origLabelSize;
 
         if (!string.IsNullOrWhiteSpace(value))
         {
-            textShaper.DrawShapedText(canvas, value.Trim(), cell.Left + padX, cell.Bottom - 7f, valueFont, valuePaint);
+            string trimmedValue = value.Trim();
+            float origValueSize = valueFont.Size;
+            float valueW = FitFontToWidth(textShaper, trimmedValue, valueFont, maxW, minSize: 5.5f);
+            float valueX = isRtl ? cell.Right - padX - valueW : cell.Left + padX;
+            textShaper.DrawShapedText(canvas, trimmedValue, valueX, cell.Bottom - 7f, valueFont, valuePaint);
+            valueFont.Size = origValueSize;
         }
 
         canvas.Restore();
+    }
+
+    private static float FitFontToWidth(
+        TextShapingService textShaper,
+        string text,
+        SKFont font,
+        float maxWidth,
+        float minSize)
+    {
+        float width = textShaper.MeasurePixelWidth(text, font);
+        if (width <= maxWidth || width <= 0.1f)
+        {
+            return width;
+        }
+
+        float scaled = Math.Max(minSize, font.Size * (maxWidth / width));
+        font.Size = scaled;
+        return textShaper.MeasurePixelWidth(text, font);
     }
 
     private static (int Width, int Height, ViewportCamera Camera) ComputeExportLayout(

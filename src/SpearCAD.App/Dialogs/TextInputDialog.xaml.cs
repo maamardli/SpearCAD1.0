@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using SpearCAD.App.Localization;
+using SpearCAD.App.Themes;
 using SpearCAD.App.Tools;
 using SpearCAD.Core.Entities;
 
@@ -16,12 +17,19 @@ public partial class TextInputDialog : Window
         Loc = localization;
         InitializeComponent();
         DataContext = this;
+        WindowChromeHelper.ApplyDarkChromeAndIcon(this);
 
         ContentBox.Text = initial?.Content ?? string.Empty;
         HeightBox.Text = (initial?.TextHeight ?? 0.30).ToString("0.00", CultureInfo.InvariantCulture);
         AngleBox.Text = (initial?.RotationDegrees ?? 0.0).ToString("0.#", CultureInfo.InvariantCulture);
-        AlignCenterRadio.IsChecked = initial?.Alignment == SpearCAD.Core.Entities.TextAlignment.Center;
-        AlignLeftRadio.IsChecked = initial?.Alignment != SpearCAD.Core.Entities.TextAlignment.Center;
+
+        SpearCAD.Core.Entities.TextAlignment initialAlign = initial?.Alignment ??
+            (string.Equals(Loc.CurrentLanguage, "ar", StringComparison.OrdinalIgnoreCase)
+                ? SpearCAD.Core.Entities.TextAlignment.Right
+                : SpearCAD.Core.Entities.TextAlignment.Left);
+        AlignCenterRadio.IsChecked = initialAlign == SpearCAD.Core.Entities.TextAlignment.Center;
+        AlignRightRadio.IsChecked = initialAlign == SpearCAD.Core.Entities.TextAlignment.Right;
+        AlignLeftRadio.IsChecked = initialAlign == SpearCAD.Core.Entities.TextAlignment.Left;
 
         Loaded += (_, _) =>
         {
@@ -35,9 +43,13 @@ public partial class TextInputDialog : Window
         string content = ContentBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(content))
         {
+            ValidationErrorText.Text = Loc["Error_TextEmpty"];
+            ValidationErrorText.Visibility = Visibility.Visible;
             ContentBox.Focus();
             return;
         }
+
+        ValidationErrorText.Visibility = Visibility.Collapsed;
 
         string hRaw = HeightBox.Text.Trim().Replace(',', '.');
         double height = double.TryParse(hRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedH) && parsedH >= 0.05
@@ -51,7 +63,9 @@ public partial class TextInputDialog : Window
 
         SpearCAD.Core.Entities.TextAlignment alignment = AlignCenterRadio.IsChecked == true
             ? SpearCAD.Core.Entities.TextAlignment.Center
-            : SpearCAD.Core.Entities.TextAlignment.Left;
+            : AlignRightRadio.IsChecked == true
+                ? SpearCAD.Core.Entities.TextAlignment.Right
+                : SpearCAD.Core.Entities.TextAlignment.Left;
 
         ResultInput = new TextDialogInput(content, height, angle, alignment);
         DialogResult = true;

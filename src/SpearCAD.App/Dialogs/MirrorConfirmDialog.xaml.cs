@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using SpearCAD.App.Localization;
+using SpearCAD.App.Themes;
 
 namespace SpearCAD.App.Dialogs;
 
@@ -18,6 +19,7 @@ public partial class MirrorConfirmDialog : Window
         Loc = localization;
         InitializeComponent();
         DataContext = this;
+        WindowChromeHelper.ApplyDarkChromeAndIcon(this);
     }
 
     private void OnKeepClick(object sender, RoutedEventArgs e)
@@ -34,7 +36,7 @@ public partial class MirrorConfirmDialog : Window
 
     private void OnDialogKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Y)
+        if (e.Key is Key.Y or Key.O)
         {
             EraseSource = true;
             DialogResult = true;

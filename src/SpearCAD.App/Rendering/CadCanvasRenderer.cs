@@ -25,6 +25,7 @@ public sealed class CadCanvasRenderer : IDisposable
     private static readonly SKColor XAxisColor = new(0xEF, 0x44, 0x44);
     private static readonly SKColor YAxisColor = new(0x22, 0xC5, 0x5E);
     private static readonly SKColor SelectionGlowColor = new(0x38, 0xBD, 0xF8, 0x55);
+    private static readonly SKColor LightSelectionGlowColor = new(0x02, 0x84, 0xC7, 0x6E);
 
     private static readonly SKColor GripFillBlue = new(0x1D, 0x4E, 0xD8);
     private static readonly SKColor GripBorderBlue = new(0x60, 0xA5, 0xFA);
@@ -39,6 +40,8 @@ public sealed class CadCanvasRenderer : IDisposable
     private static readonly SKColor SnapMarkerColor = new(0xFA, 0xCC, 0x15);
     private static readonly SKColor LightSnapMarkerColor = new(0xD9, 0x77, 0x06);
     private static readonly SKColor SnapLabelBgColor = new(0x0F, 0x17, 0x2A, 0xDD);
+    private static readonly SKColor LightSnapLabelBgColor = new(0xFF, 0xFF, 0xFF, 0xF2);
+    private static readonly SKColor LightSnapLabelTextColor = new(0x0F, 0x17, 0x2A);
 
     private static readonly SKColor PreviewColor = new(0x7D, 0xD3, 0xFC);
     private static readonly SKColor LightPreviewColor = new(0x02, 0x84, 0xC7);
@@ -145,7 +148,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
         if (activeSnap is SnapResult snap)
         {
-            DrawSnapMarker(canvas, snap, snapLabel, camera, isLightCanvas);
+            DrawSnapMarker(canvas, snap, snapLabel, camera, viewportWidthDip, viewportHeightDip, isLightCanvas);
         }
 
         if (cursorScreen is Point2D cursor)
@@ -326,7 +329,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
             if (selectedSet is not null && selectedSet.Contains(entity))
             {
-                _strokePaint.Color = SelectionGlowColor;
+                _strokePaint.Color = whiteBackground ? LightSelectionGlowColor : SelectionGlowColor;
                 _strokePaint.StrokeWidth = 7f;
                 _strokePaint.PathEffect = null;
 
@@ -874,6 +877,7 @@ public sealed class CadCanvasRenderer : IDisposable
         float fontSize = (float)(text.TextHeight * camera.Zoom);
         float screenDeg = (float)(-GeometryMath.RadiansToDegrees(text.RotationRadians));
         bool centered = text.Alignment == TextAlignment.Center;
+        bool rightAligned = text.Alignment == TextAlignment.Right;
         _textShaper.DrawShapedWorldText(
             canvas,
             text.Content,
@@ -882,7 +886,8 @@ public sealed class CadCanvasRenderer : IDisposable
             screenDeg,
             color,
             centerHorizontally: centered,
-            centerVertically: centered);
+            centerVertically: centered,
+            rightAligned: rightAligned);
     }
 
     private void DrawGripHandles(
@@ -937,7 +942,14 @@ public sealed class CadCanvasRenderer : IDisposable
         canvas.DrawRect(rect, _strokePaint);
     }
 
-    private void DrawSnapMarker(SKCanvas canvas, SnapResult snap, string? snapLabel, ViewportCamera camera, bool isLightCanvas = false)
+    private void DrawSnapMarker(
+        SKCanvas canvas,
+        SnapResult snap,
+        string? snapLabel,
+        ViewportCamera camera,
+        float viewportWidth,
+        float viewportHeight,
+        bool isLightCanvas = false)
     {
         Point2D sp = camera.WorldToScreen.Transform(snap.Point);
         float x = (float)sp.X;
@@ -996,15 +1008,24 @@ public sealed class CadCanvasRenderer : IDisposable
 
         if (!string.IsNullOrWhiteSpace(snapLabel))
         {
-            float labelX = x + 11f;
-            float labelY = y - 10f;
             float textWidth = _textShaper.MeasurePixelWidth(snapLabel, _labelFont);
+            float maxLabelX = Math.Max(8f, viewportWidth - textWidth - 10f);
+            float labelX = Math.Clamp(x + 11f, 8f, maxLabelX);
+            float labelY = Math.Clamp(y - 10f, 18f, Math.Max(18f, viewportHeight - 8f));
             var bgRect = new SKRect(labelX - 4f, labelY - 12f, labelX + textWidth + 6f, labelY + 4f);
 
-            _fillPaint.Color = SnapLabelBgColor;
+            _fillPaint.Color = isLightCanvas ? LightSnapLabelBgColor : SnapLabelBgColor;
             canvas.DrawRoundRect(bgRect, 3f, 3f, _fillPaint);
 
-            _textPaint.Color = SnapMarkerColor;
+            if (isLightCanvas)
+            {
+                _strokePaint.PathEffect = null;
+                _strokePaint.Color = LightSnapMarkerColor;
+                _strokePaint.StrokeWidth = 1f;
+                canvas.DrawRoundRect(bgRect, 3f, 3f, _strokePaint);
+            }
+
+            _textPaint.Color = isLightCanvas ? LightSnapLabelTextColor : SnapMarkerColor;
             _textShaper.DrawShapedText(canvas, snapLabel, labelX, labelY, _labelFont, _textPaint);
         }
     }

@@ -83,6 +83,8 @@ public sealed class ArcTool : IDrawingTool
         ? (_point2 ?? _point1)
         : _center;
 
+    public bool HasActiveOperation => _center is not null || _point1 is not null;
+
     public CadEntity? PreviewEntity => _preview;
 
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides

@@ -54,7 +54,17 @@ public static class SpearCadSerializer
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(filePath, json);
+        string tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, filePath, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteTempFile(tempPath);
+            throw;
+        }
     }
 
     public static CadDocument LoadFromFile(string filePath)
@@ -76,7 +86,32 @@ public static class SpearCadSerializer
             Directory.CreateDirectory(directory);
         }
 
-        await File.WriteAllTextAsync(filePath, json, cancellationToken).ConfigureAwait(false);
+        string tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, filePath, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteTempFile(tempPath);
+            throw;
+        }
+    }
+
+    private static void TryDeleteTempFile(string tempPath)
+    {
+        try
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+        catch
+        {
+            // Preserve the original save failure exception.
+        }
     }
 
     public static async Task<CadDocument> LoadFromFileAsync(string filePath, CancellationToken cancellationToken = default)

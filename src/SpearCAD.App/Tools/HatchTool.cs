@@ -2,6 +2,7 @@ using System.Windows.Input;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
 
 namespace SpearCAD.App.Tools;
 
@@ -16,6 +17,7 @@ public sealed class HatchTool : IDrawingTool
     private double _spacing = 0.15;
     private CadEntity? _hoveredBoundary;
     private HatchEntity? _preview;
+    private string _lastActiveLayerName = CadLayer.DefaultLayerName;
 
     public string ToolId => "Hatch";
     public string NameKey => "Tool_Hatch";
@@ -110,9 +112,10 @@ public sealed class HatchTool : IDrawingTool
 
     public void OnMouseMove(Point2D worldPoint, ToolContext context)
     {
+        _lastActiveLayerName = context.Document.ActiveLayerName;
         _hoveredBoundary = FindTargetBoundary(context.Document, worldPoint, context.WorldHitTolerance);
         _preview = _hoveredBoundary is not null
-            ? CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, context.Document.ActiveLayerName)
+            ? CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _lastActiveLayerName)
             : null;
         context.RequestRedraw();
     }
@@ -143,7 +146,7 @@ public sealed class HatchTool : IDrawingTool
     {
         if (_hoveredBoundary is not null)
         {
-            _preview = CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _preview?.LayerName ?? "0");
+            _preview = CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _preview?.LayerName ?? _lastActiveLayerName);
         }
         else
         {

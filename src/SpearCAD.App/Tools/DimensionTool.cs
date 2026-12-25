@@ -93,6 +93,7 @@ public sealed class DimensionTool : IDrawingTool
     public event EventHandler? OptionsChanged;
 
     public Point2D? BasePoint => _point2 ?? _point1;
+    public bool HasActiveOperation => _point1 is not null || _point2 is not null || _chainedDimLinePoint is not null;
     public CadEntity? PreviewEntity => _preview;
 
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides =>

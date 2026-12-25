@@ -68,8 +68,31 @@ public sealed class LocalizationService : ObservableObject
             return;
         }
 
-        string json = File.ReadAllText(path);
-        _strings = JsonSerializer.Deserialize<Dictionary<string, string>>(json)
-                   ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string json = File.ReadAllText(path);
+            _strings = JsonSerializer.Deserialize<Dictionary<string, string>>(json)
+                       ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            string fallbackPath = Path.Combine(AppContext.BaseDirectory, "Resources", "Localization", "en.json");
+            if (!string.Equals(path, fallbackPath, StringComparison.OrdinalIgnoreCase) && File.Exists(fallbackPath))
+            {
+                try
+                {
+                    string fallbackJson = File.ReadAllText(fallbackPath);
+                    _strings = JsonSerializer.Deserialize<Dictionary<string, string>>(fallbackJson)
+                               ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    return;
+                }
+                catch
+                {
+                    // Fall back to empty dictionary below.
+                }
+            }
+
+            _strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
     }
 }

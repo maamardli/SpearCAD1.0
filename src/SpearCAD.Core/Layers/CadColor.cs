@@ -70,9 +70,19 @@ public sealed class CadColorJsonConverter : JsonConverter<CadColor>
         if (reader.TokenType == JsonTokenType.String)
         {
             string? value = reader.GetString();
-            return string.IsNullOrWhiteSpace(value)
-                ? CadColor.White
-                : CadColor.ParseHex(value);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return CadColor.White;
+            }
+
+            try
+            {
+                return CadColor.ParseHex(value);
+            }
+            catch (FormatException ex)
+            {
+                throw new JsonException($"Invalid CadColor value '{value}'.", ex);
+            }
         }
 
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetUInt32(out uint argb))

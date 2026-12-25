@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
+using SpearCAD.App.Themes;
 
 namespace SpearCAD.App.Dialogs;
 
@@ -17,6 +18,7 @@ public partial class ExportOptionsDialog : Window
         DialogTitle = Loc[isSvg ? "Dialog_Export_TitleSvg" : "Dialog_Export_TitlePng"];
         InitializeComponent();
         DataContext = this;
+        WindowChromeHelper.ApplyDarkChromeAndIcon(this);
 
         if (isSvg)
         {

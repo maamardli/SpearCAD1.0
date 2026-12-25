@@ -2,6 +2,7 @@ using System.Windows.Input;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
 using SpearCAD.Core.Selection;
 
 namespace SpearCAD.App.Tools;
@@ -25,6 +26,9 @@ public sealed class SelectTool : IDrawingTool
 
     public SelectionMarquee? ActiveMarquee { get; private set; }
     public ActiveGripDrag? ActiveGrip { get; private set; }
+
+    public bool HasActiveOperation => ActiveGrip is not null || ActiveMarquee is not null || _marqueeAnchorWorld is not null;
+    public bool NeedsMouseCapture => ActiveGrip is not null || _marqueeAnchorWorld is not null;
 
     public Point2D? BasePoint => ActiveGrip?.OriginalGripPoint;
     public CadEntity? SnapExcludedEntity => ActiveGrip?.TargetEntity;
@@ -59,7 +63,8 @@ public sealed class SelectTool : IDrawingTool
             double gripTolerance = tolerance * 1.4;
             foreach (CadEntity selected in context.SelectedEntities)
             {
-                if (context.Document.GetEffectiveLayer(selected).IsLocked)
+                CadLayer layer = context.Document.GetEffectiveLayer(selected);
+                if (!layer.IsVisible || layer.IsLocked)
                 {
                     continue;
                 }
@@ -233,8 +238,6 @@ public sealed class SelectTool : IDrawingTool
     public void Cancel(ToolContext context)
     {
         AbortTransientInteraction(context);
-        context.ClearSelection();
-        context.RequestRedraw();
     }
 
     private void AbortTransientInteraction(ToolContext context)

@@ -25,6 +25,7 @@ public sealed class MoveTool : IDrawingTool
         : "Prompt_Move_Target";
 
     public Point2D? BasePoint => _basePoint;
+    public bool HasActiveOperation => _basePoint is not null;
     public IReadOnlyList<CadEntity> PreviewEntities => _previews;
 
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides =>

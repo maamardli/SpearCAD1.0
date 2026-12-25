@@ -195,6 +195,45 @@ flowchart TB
 - **Automated Tests & Localization:**
   - Added 25 new trilingual keys with 100% parity across `en.json`, `fr.json`, and `ar.json`, plus `tests/SpearCAD.Tests/Phase10Tests.cs` (4 new tests).
 
+### Phase 11 (Bundle 1 — Stability, Data Safety, Input/Shortcuts & Layer Guards) ✅
+- **Core Dirty Tracking, Atomic Save & Defensive Loading (`src/SpearCAD.Core/`):**
+  - Added `IsDirty` / `MarkClean()` tracking to `CommandHistoryManager` (returns clean when undoing back to the saved action; invalidates marker when branching from an undone state).
+  - Upgraded `SpearCadSerializer.SaveToFile` / `SaveToFileAsync` to atomic temp-file writes (`File.Move(..., overwrite: true)`) with cleanup on error.
+  - Hardened `CadDocument.EnsureDefaultLayerConsistency()` against null lists/items, whitespace/duplicate layer names, and empty/duplicate entity `Guid` IDs; trimmed layer names in `AddLayer`.
+  - Converted `FormatException` in `CadColorJsonConverter.Read` into standard `JsonException`.
+- **Staged Escape, Shortcut Alignment, Mouse Capture & Dynamic Input (`src/SpearCAD.App/`):**
+  - Added `HasActiveOperation` and `NeedsMouseCapture` to `IDrawingTool`, enabling 4-stage `Escape` cancellation (clear typed buffer → cancel active tool stroke → exit tool to `Select` → clear selection).
+  - Extracted `Controls/DynamicInputParser.cs` (fixing `"4,3"` → `4 × 3` in `WidthAndHeight` mode, `"4.20, 3.50"`, and mode-specific separator filtering).
+  - Fixed `SpearCanvasControl` mouse capture (captured only after `OnMouseDown` when `NeedsMouseCapture` is true, and released before modal dialogs), applied typed `Offset`/`Hatch` values on click, added `ModifierKeys` guards, enabled `+`/`-` zoom hotkeys, removed duplicate bubbling keyboard handlers, added `ReleaseHeldSpace()` on window deactivation, and froze static overlay brushes.
+  - Removed the unsafe global `F2` sample-load shortcut, added `Shift+P` for `Pan`, allowed `Ctrl+N/O/S/Shift+S` inside `CommandLineBox`, skipped `Space` hijacking on `ButtonBase`, wired `Closing` unsaved-changes confirmation, and added RTL `MessageBoxOptions` for Arabic dialogs.
+- **ViewModel, Layer Guards & Caret-Safe Numeric Options:**
+  - Added `UnsavedChangesChoice`, `IsDirty` `*` indicator in `WindowTitle`, and `ConfirmDiscardUnsavedChanges()` across `NewDocument`, `OpenDocument`, `OpenSampleApartment`, `OpenSample1ASLogement`, and window close.
+  - Pruned hidden-layer entities from `SelectedEntities` in `SyncAfterHistoryChange()`, blocked hidden-layer grip dragging/modifying/deleting/grouping, prevented lock bypasses in `SelectedEntityLayerName`, `PolylineTool.FinishPolyline`, `OffsetTool`, and `DeleteLayer`, and cancelled active tools on layer flag/delete/delete-selected changes.
+  - Fixed caret-fighting reformatting in `OffsetDistanceText` / `HatchSpacingText` (raw text preserved while typing; formatted on `LostFocus`/`Enter`) and negative modulo in `AddLayer` when `Layers.Count == 0`.
+  - Wrapped `LocalizationService.LoadLanguage` in `try/catch` with safe fallback; added `Dialog_Unsaved_Title`, `Dialog_Unsaved_Message`, and `Error_CannotDeleteLockedLayer`, and aligned `Tip_Pan` (`Shift+P / Space`) and `Tip_Polyline` (`P · Cmd: PL`) across `en.json`, `fr.json`, and `ar.json`.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle1StabilityTests.cs` (19 new tests; **179 / 179** passing).
+
+### Phase 12 (Bundle 2 — UI/UX Overhaul, Full Dark Theme, RTL Polish & PDF Export Upgrade) ✅
+- **Compact Engineering Layout (`src/SpearCAD.App/MainWindow.xaml` & `.cs`):**
+  - Resized default window to `1220×700` (`MinWidth="920" MinHeight="580"`) to fit `1366×768` and `1280×720` classroom screens without clipping the command/status bars.
+  - Replaced the wrapping multi-row top toolbar with a compact **2-column vertical drafting tool rail** (`Select`/`Pan`, `Draw`, `Modify`, `Annotation`), a clean single-row action bar, quick classroom header buttons (`1AS Plan`, `PDF`, Sun/Moon light canvas toggle), a wrappable contextual options bar (`WrapPanel`), and a **resizable & collapsible Layers/Properties inspector** (`GridSplitter` + `ToggleInspector`).
+  - Added status-bar alert highlighting (`IsStatusAlert`) and full `ToolTip` on `ActiveToolPrompt`; replaced `V`/`L`/`✎`/`×` glyphs in layer rows with crisp vector icons (Eye/EyeOff, Lock/Unlock, Edit, separated Delete with danger hover).
+- **Complete Dark Theme, Vector Icons & Window Chrome (`Themes/SpearTheme.xaml`, `Themes/WindowChromeHelper.cs`, `Resources/Icons.xaml`):**
+  - Added global dark `ComboBox`/`ComboBoxItem` and slim `ScrollBar` styles; fixed `DarkMenuItemStyle` with checkmarks for checkable items, submenu chevrons, `Placement="Right"` for nested submenus, and LTR `InputGestureText`; added `CompactRailToolStyle`, `LayerDangerActionButtonStyle`, keyboard focus outlines, and higher contrast.
+  - Replaced `Icon_Pan` with an open-hand glyph distinct from `Icon_Move`, added `Icon_SpearLogo`, `Icon_Eye`/`EyeOff`, `Icon_Lock`/`Unlock`, `Icon_Edit`, `Icon_SidebarToggle`, `Icon_Sun`/`Moon`, `Icon_Pdf`, `Icon_Sample`, `Icon_Group`/`Ungroup`, and `Icon_ChevronUp`/`Down`.
+  - Added `WindowChromeHelper` applying a cached geometric SpearCAD window icon and Windows 10/11 immersive dark title bar across `MainWindow` and all 5 dialogs.
+- **Light Canvas Cohesion, `TextAlignment.Right`, Arabic Command Normalization & Dialog Polish:**
+  - Updated `SpearCanvasControl` and `CadCanvasRenderer` with high-contrast Light Canvas overlay/glow/snap pill styling and viewport-clamped snap tooltips.
+  - Added `TextAlignment.Right` across `TextEntity`, `TextShapingService`, `CadCanvasRenderer`, and `TextInputDialog` (with 3 styled toggle pills + inline empty-text validation).
+  - Upgraded `CommandParser.Normalize` to normalize Arabic Alef variants, Ta Marbuta (`ة→ه`), Alef Maksura (`ى→ي`), harakat, and tatweel, and added `"تناظر"` and `"ترقيم"` aliases.
+  - Upgraded `LayerPropertiesDialog` color swatches to keyboard-focusable `Button`s with tooltips, localized default layer prefix, added Layer `"0"` protection tooltip, and added `Key.O` support to `MirrorConfirmDialog`.
+  - Fixed French/English PDF defaults (`Pdf_DefaultClass`, `Pdf_DefaultDrawingTitle`, `Pdf_Label_*`), unified `Tip_Offset` across all 3 languages, added 15 new trilingual keys with 100% parity, and cleared stale banners on `SetLanguage`.
+- **User Preferences & PDF Live Preview / RTL Cartouche (`Services/AppSettingsService.cs`, `Export/CadExportService.cs`, `Dialogs/PdfExportDialog.xaml`):**
+  - Added `AppSettingsService` storing language, light canvas toggle, and PDF Cartouche fields atomically in `%LocalAppData%\SpearCAD\settings.json`.
+  - Added `PdfExportOptions.IsRtl`, `CadExportService.EvaluatePdfFit`, auto-shrinking Cartouche text, RTL cell alignment, and Row 1 clipping.
+  - Upgraded `PdfExportDialog` with a **live miniature sheet layout preview** and color-coded fit/overflow/Cartouche-overlap warning banner.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle2UiAndExportTests.cs` (12 new tests; **191 / 191** passing).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -224,7 +263,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **160 / 160 Passed** (`SpearCAD.Tests`)
+- **Tests:** **191 / 191 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -260,7 +299,10 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 8 (v1.1c):** Extend tool (`Prolonger`, `X`), Bidirectional (`Tab`) & 3-Point `ArcTool`, Chained Dimensions (`C`) with clean unit-less architectural formatting (`ShowUnitSuffix = false`), and Centered Axis Text (`TextAlignment.Center`) (76 passing tests).
 - [x] **Phase 9 (v1.2a):** Crisp 16×16 vector toolbar icons (`Resources/Icons.xaml`), explicit **Pan** / **Zoom +** / **Zoom -** school-lab buttons, and collapsible trilingual Command Line (`سطر الأوامر` + `CommandParser`) (156 passing tests).
 - [x] **Phase 10 (v1.2b):** Scaled architectural PDF export (`SKDocument.CreatePdf`, A4/A3, `Fit`/`1:50`/`1:100`/`1:200`, Algerian `Cartouche` with HarfBuzz shaping) and built-in 1AS Practical Course `Logement` sample plan (160 passing tests).
-- [ ] **Phase 11 (Suggested Next):** DXF import/export, additional Algerian civil-engineering starter templates, and classroom exercise sheets.
+- [x] **Phase 11 (Bundle 1 — Stability & Data Safety):** `IsDirty`/`MarkClean` unsaved-changes guard, atomic `.spearcad` save, defensive deserialization, 4-stage `Esc`, `DynamicInputParser`, shortcut alignment (removed `F2`, `Shift+P` Pan, `+`/`-` zoom), mouse-capture/dialog fix, hidden/locked layer guards, caret-safe numeric options, and RTL `MessageBox` (179 passing tests).
+- [x] **Phase 12 (Bundle 2 — UI/UX Overhaul):** Vertical compact tool rail, full dark theme (`ComboBox`, `MenuItem` checkmarks/submenus, `ScrollBar`, `CheckBox`, `RadioButton`), resizable/collapsible sidebar, unified vector icons & app branding, improved Light Canvas mode, `TextAlignment.Right`, Arabic normalization in `CommandParser`, `AppSettingsService`, PDF live preview/warning & Cartouche RTL alignment (191 passing tests).
+- [ ] **Phase 13 (Bundle 3 — Core Math, BiDi & Performance):** `Mirror` dimension/text fixes, `Trim` circle group & 360° arc fixes, `Offset` concave/collapse guards, `ArcEntity`/`ArcTool` polish, `UpdateLayerCommand.Undo` & `CompositeCommandAction` snapshotting, `TextShapingService` Arabic decimal/bracket fixes & caching, `SnapEngine` spatial culling, async exports.
+- [ ] **Phase 14 (Bundle 4 — Engineering & Pedagogical Additions):** `Fillet/Chamfer`, `Scale/Stretch/Array`, `Explode/Join`, NF P 02-001 hatches & auto-boundary detection, reusable `Blocs`, `DXF` import/export, `Métré` summary, and built-in Help/shortcut guide.
 
 ---
 

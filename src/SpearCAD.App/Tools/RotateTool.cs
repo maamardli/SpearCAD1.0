@@ -21,6 +21,7 @@ public sealed class RotateTool : IDrawingTool
     public string StatusPromptKey => _center is null ? "Prompt_Rotate_Center" : "Prompt_Rotate_Angle";
 
     public Point2D? BasePoint => _center;
+    public bool HasActiveOperation => _center is not null;
     public IReadOnlyList<CadEntity> PreviewEntities => _previews;
 
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides =>

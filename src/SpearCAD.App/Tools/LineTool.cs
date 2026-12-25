@@ -16,6 +16,7 @@ public sealed class LineTool : IDrawingTool
     public string ToolId => "Line";
     public string NameKey => "Tool_Line";
     public string StatusPromptKey => _startPoint is null ? "Prompt_Line_Start" : "Prompt_Line_End";
+    public bool HasActiveOperation => _startPoint is not null;
     public Point2D? BasePoint => _startPoint;
     public CadEntity? PreviewEntity => _preview;
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides => [];

@@ -22,6 +22,7 @@ public sealed class MirrorTool : IDrawingTool
     public string StatusPromptKey => _axisStart is null ? "Prompt_Mirror_First" : "Prompt_Mirror_Second";
 
     public Point2D? BasePoint => _axisStart;
+    public bool HasActiveOperation => _axisStart is not null;
     public IReadOnlyList<CadEntity> PreviewEntities => _previews;
 
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides =>

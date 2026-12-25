@@ -53,4 +53,5 @@ public sealed record PdfExportOptions(
     string ClassName = "1 ج م ع ت",
     string DrawingTitle = "Logement",
     string DateText = "",
-    PdfTitleBlockLabels? Labels = null);
+    PdfTitleBlockLabels? Labels = null,
+    bool IsRtl = false);

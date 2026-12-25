@@ -16,6 +16,7 @@ public sealed class RectangleTool : IDrawingTool
     public string ToolId => "Rectangle";
     public string NameKey => "Tool_Rectangle";
     public string StatusPromptKey => _firstCorner is null ? "Prompt_Rect_First" : "Prompt_Rect_Second";
+    public bool HasActiveOperation => _firstCorner is not null;
     public Point2D? BasePoint => _firstCorner;
     public CadEntity? PreviewEntity => _preview;
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides => [];

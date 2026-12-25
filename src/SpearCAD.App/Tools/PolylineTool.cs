@@ -16,6 +16,7 @@ public sealed class PolylineTool : IDrawingTool
     public string ToolId => "Polyline";
     public string NameKey => "Tool_Polyline";
     public string StatusPromptKey => _vertices.Count == 0 ? "Prompt_Poly_Start" : "Prompt_Poly_Next";
+    public bool HasActiveOperation => _vertices.Count > 0;
     public Point2D? BasePoint => _vertices.Count > 0 ? _vertices[^1] : null;
 
     public CadEntity? PreviewEntity
@@ -140,6 +141,12 @@ public sealed class PolylineTool : IDrawingTool
     {
         if (_vertices.Count >= 2)
         {
+            if (context.IsActiveLayerLocked())
+            {
+                context.NotifyLockedLayerBlocked();
+                return;
+            }
+
             var entity = new PolylineEntity(_vertices, isClosed && _vertices.Count >= 3)
             {
                 LayerName = context.Document.ActiveLayerName

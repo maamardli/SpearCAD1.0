@@ -7,6 +7,7 @@ using SpearCAD.App.Commands;
 using SpearCAD.App.Dialogs;
 using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
+using SpearCAD.App.Services;
 using SpearCAD.App.Tools;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Document;
@@ -17,6 +18,13 @@ using SpearCAD.Core.Samples;
 using SpearCAD.Core.Serialization;
 
 namespace SpearCAD.App.ViewModels;
+
+public enum UnsavedChangesChoice
+{
+    Save,
+    Discard,
+    Cancel
+}
 
 /// <summary>
 /// Main MVVM ViewModel coordinating the active <see cref="CadDocument"/>, <see cref="CommandHistoryManager"/>,
@@ -39,8 +47,13 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HatchTool _hatchTool;
     private readonly ArcTool _arcTool;
     private bool _showingLockedWarning;
+    private bool _isStatusBannerError;
     private string? _sampleTitleKey;
     private string? _statusBannerMessage;
+    private string _offsetDistanceText = "0.20";
+    private string _hatchSpacingText = "0.15";
+    private bool _updatingOffsetText;
+    private bool _updatingHatchText;
 
     [ObservableProperty]
     private CadDocument _document;
@@ -82,6 +95,9 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isCommandBarVisible = true;
 
     [ObservableProperty]
+    private bool _isInspectorVisible = true;
+
+    [ObservableProperty]
     private bool _isCommandHistoryExpanded;
 
     [ObservableProperty]
@@ -108,9 +124,11 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
     public Func<CadLayer?, IReadOnlyCollection<string>, LayerDialogResult?>? PromptLayerProperties { get; set; }
     public Func<string, int, bool>? PromptConfirmDeleteLayer { get; set; }
+    public Func<UnsavedChangesChoice>? PromptConfirmUnsavedChanges { get; set; }
     public Func<string, double, double>? MeasureTextWorldWidth { get; set; }
     public Action<string, string>? ShowErrorMessage { get; set; }
     public Action? RequestCloseWindow { get; set; }
+    public event EventHandler? ClearCanvasTransientInputRequested;
     public event EventHandler? ZoomExtentsRequested;
     public event EventHandler? ZoomInRequested;
     public event EventHandler? ZoomOutRequested;
@@ -119,7 +137,15 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         _offsetTool = new OffsetTool();
-        _offsetTool.DistanceChanged += (_, _) => OnPropertyChanged(nameof(OffsetDistanceText));
+        _offsetTool.DistanceChanged += (_, _) =>
+        {
+            if (!_updatingOffsetText)
+            {
+                _offsetDistanceText = _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(OffsetDistanceText));
+                BumpRenderVersion();
+            }
+        };
 
         _dimensionTool = new DimensionTool();
         _dimensionTool.ModeChanged += (_, _) =>
@@ -142,7 +168,12 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(IsHatchDiag45));
             OnPropertyChanged(nameof(IsHatchGrid));
             OnPropertyChanged(nameof(IsHatchSpacingEnabled));
-            OnPropertyChanged(nameof(HatchSpacingText));
+            if (!_updatingHatchText)
+            {
+                _hatchSpacingText = _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(HatchSpacingText));
+                BumpRenderVersion();
+            }
         };
 
         _arcTool = new ArcTool();
@@ -182,6 +213,8 @@ public sealed partial class MainViewModel : ObservableObject
         RebuildLayers();
     }
 
+    public bool IsDirty => History.IsDirty;
+
     public string WindowTitle
     {
         get
@@ -191,7 +224,8 @@ public sealed partial class MainViewModel : ObservableObject
                 : !string.IsNullOrWhiteSpace(_sampleTitleKey)
                     ? Loc[_sampleTitleKey]
                     : Loc["File_Untitled"];
-            return $"{Loc["App_Title"]} — {fileName}";
+            string dirtyMark = IsDirty ? "*" : string.Empty;
+            return $"{Loc["App_Title"]} — {dirtyMark}{fileName}";
         }
     }
 
@@ -220,21 +254,27 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
-            List<CadEntity> unlocked = SelectedEntities
-                .Where(e => !Document.GetEffectiveLayer(e).IsLocked)
+            List<CadEntity> editable = SelectedEntities
+                .Where(IsEntityEditable)
                 .ToList();
-            if (unlocked.Count < 2)
+            if (editable.Count < 2)
             {
                 return false;
             }
 
-            Guid? firstGroup = unlocked[0].GroupId;
-            return !firstGroup.HasValue || unlocked.Any(e => e.GroupId != firstGroup);
+            Guid? firstGroup = editable[0].GroupId;
+            return !firstGroup.HasValue || editable.Any(e => e.GroupId != firstGroup);
         }
     }
 
     public bool CanUngroupSelected =>
-        SelectedEntities.Any(e => e.GroupId.HasValue && !Document.GetEffectiveLayer(e).IsLocked);
+        SelectedEntities.Any(e => e.GroupId.HasValue && IsEntityEditable(e));
+
+    private bool IsEntityEditable(CadEntity entity)
+    {
+        CadLayer layer = Document.GetEffectiveLayer(entity);
+        return layer.IsVisible && !layer.IsLocked;
+    }
 
     public bool HasSelectedEntity => SelectedEntities.Count > 0;
     public bool IsSingleSelection => SelectedEntities.Count == 1;
@@ -243,6 +283,8 @@ public sealed partial class MainViewModel : ObservableObject
     public CadEntity? SelectedEntity => SelectedEntities.Count == 1 ? SelectedEntities[0] : null;
 
     public string MultiSelectionText => Loc.Format("Prop_MultipleSelected", SelectedEntities.Count);
+
+    public bool IsStatusAlert => _showingLockedWarning || _isStatusBannerError;
 
     public string ActiveToolPrompt =>
         _showingLockedWarning
@@ -285,15 +327,42 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
 
-            List<CadEntity> toUpdate = SelectedEntities
-                .Where(e => !string.Equals(e.LayerName, value, StringComparison.Ordinal))
-                .ToList();
+            CadLayer? targetLayer = Document.GetLayer(value);
+            if (targetLayer is null || targetLayer.IsLocked)
+            {
+                OnLockedLayerBlocked();
+                OnPropertyChanged();
+                return;
+            }
+
+            bool anyBlocked = false;
+            var toUpdate = new List<CadEntity>();
+            foreach (CadEntity entity in SelectedEntities)
+            {
+                CadLayer currentLayer = Document.GetEffectiveLayer(entity);
+                if (!currentLayer.IsVisible || currentLayer.IsLocked)
+                {
+                    anyBlocked = true;
+                    continue;
+                }
+
+                if (!string.Equals(entity.LayerName, targetLayer.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    toUpdate.Add(entity);
+                }
+            }
+
+            if (anyBlocked)
+            {
+                OnLockedLayerBlocked();
+            }
 
             if (toUpdate.Count > 0)
             {
-                ExecuteCommand(new ChangeEntityLayerCommand(toUpdate, value, "Change Layer"));
-                OnPropertyChanged();
+                ExecuteCommand(new ChangeEntityLayerCommand(toUpdate, targetLayer.Name, "Change Layer"));
             }
+
+            OnPropertyChanged();
         }
     }
 
@@ -481,32 +550,65 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string HatchSpacingText
     {
-        get => _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
+        get => _hatchSpacingText;
         set
         {
+            _hatchSpacingText = value;
+            OnPropertyChanged();
+
             string normalized = value.Trim().Replace(',', '.');
             if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
                 parsed >= 0.01)
             {
-                _hatchTool.Spacing = parsed;
-                OnPropertyChanged();
+                _updatingHatchText = true;
+                try
+                {
+                    _hatchTool.Spacing = parsed;
+                }
+                finally
+                {
+                    _updatingHatchText = false;
+                }
+                BumpRenderVersion();
             }
         }
     }
 
     public string OffsetDistanceText
     {
-        get => _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
+        get => _offsetDistanceText;
         set
         {
+            _offsetDistanceText = value;
+            OnPropertyChanged();
+
             string normalized = value.Trim().Replace(',', '.');
             if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
                 parsed > 1e-4)
             {
-                _offsetTool.Distance = parsed;
-                OnPropertyChanged();
+                _updatingOffsetText = true;
+                try
+                {
+                    _offsetTool.Distance = parsed;
+                }
+                finally
+                {
+                    _updatingOffsetText = false;
+                }
+                BumpRenderVersion();
             }
         }
+    }
+
+    public void CommitNumericOptionFormatting()
+    {
+        _offsetDistanceText = _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
+        _hatchSpacingText = _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(OffsetDistanceText));
+        OnPropertyChanged(nameof(HatchSpacingText));
+        BumpRenderVersion();
     }
 
     public bool IsDimAligned => _dimensionTool.Mode == DimensionMode.Aligned;
@@ -556,15 +658,23 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _showingLockedWarning = false;
         _statusBannerMessage = null;
-        SelectedEntities = Array.Empty<CadEntity>();
+        _isStatusBannerError = false;
+
+        // Stage 3: exit active drawing/modify tool back to Select while keeping selection.
         if (!IsSelectTool)
         {
             ActiveTool = _tools["Select"];
             ActiveToolId = "Select";
             NotifyToolFlags();
         }
+        else
+        {
+            // Stage 4: already in Select with no active operation — clear selection.
+            SelectedEntities = Array.Empty<CadEntity>();
+        }
 
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
         BumpRenderVersion();
     }
 
@@ -586,8 +696,10 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _showingLockedWarning = false;
         _statusBannerMessage = null;
+        _isStatusBannerError = false;
         OnPropertyChanged(nameof(DocumentEntitiesCount));
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
         NotifySelectionProperties();
         BumpRenderVersion();
     }
@@ -595,6 +707,8 @@ public sealed partial class MainViewModel : ObservableObject
     public void OnEntityModified()
     {
         _statusBannerMessage = null;
+        _isStatusBannerError = false;
+        OnPropertyChanged(nameof(IsStatusAlert));
         NotifySelectionProperties();
     }
 
@@ -602,13 +716,16 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _showingLockedWarning = false;
         _statusBannerMessage = null;
+        _isStatusBannerError = false;
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
     }
 
     public void OnLockedLayerBlocked()
     {
         _showingLockedWarning = true;
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
     }
 
     public void ExecuteCommand(ICommandAction action)
@@ -633,8 +750,16 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void SetOffsetPreset(string metersText)
     {
-        OffsetDistanceText = metersText;
-        BumpRenderVersion();
+        string normalized = metersText.Trim().Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+            double.IsFinite(parsed) &&
+            parsed > 1e-4)
+        {
+            _offsetTool.Distance = parsed;
+            _offsetDistanceText = _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
+            OnPropertyChanged(nameof(OffsetDistanceText));
+            BumpRenderVersion();
+        }
     }
 
     [RelayCommand]
@@ -670,15 +795,15 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanGroupSelected))]
     private void GroupSelected()
     {
-        List<CadEntity> unlocked = SelectedEntities
-            .Where(e => !Document.GetEffectiveLayer(e).IsLocked)
+        List<CadEntity> editable = SelectedEntities
+            .Where(IsEntityEditable)
             .ToList();
-        if (unlocked.Count < 2)
+        if (editable.Count < 2)
         {
             return;
         }
 
-        ExecuteCommand(new SetEntityGroupCommand(unlocked, Guid.NewGuid(), "Group"));
+        ExecuteCommand(new SetEntityGroupCommand(editable, Guid.NewGuid(), "Group"));
         NotifySelectionProperties();
     }
 
@@ -686,7 +811,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void UngroupSelected()
     {
         List<CadEntity> grouped = SelectedEntities
-            .Where(e => e.GroupId.HasValue && !Document.GetEffectiveLayer(e).IsLocked)
+            .Where(e => e.GroupId.HasValue && IsEntityEditable(e))
             .ToList();
         if (grouped.Count == 0)
         {
@@ -745,10 +870,12 @@ public sealed partial class MainViewModel : ObservableObject
         CancelCurrentTool();
         _showingLockedWarning = false;
         _statusBannerMessage = null;
+        _isStatusBannerError = false;
         ActiveTool = nextTool;
         ActiveToolId = nextTool.ToolId;
         NotifyToolFlags();
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
         BumpRenderVersion();
     }
 
@@ -763,6 +890,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleLightCanvas() => IsLightCanvas = !IsLightCanvas;
+
+    [RelayCommand]
+    private void ToggleInspector() => IsInspectorVisible = !IsInspectorVisible;
 
     [RelayCommand]
     private void SelectLayer(LayerItemViewModel? item)
@@ -818,16 +948,22 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        string prefix = Loc["Layer_DefaultPrefix"];
+        if (string.IsNullOrWhiteSpace(prefix))
+        {
+            prefix = "Layer";
+        }
+
         int index = Layers.Count;
         string name;
         do
         {
-            name = $"Layer_{index}";
+            name = $"{prefix}_{index}";
             index++;
         }
         while (Document.GetLayer(name) is not null);
 
-        CadColor color = ExtraLayerPalette[(Layers.Count - 1) % ExtraLayerPalette.Length];
+        CadColor color = ExtraLayerPalette[Math.Max(0, Layers.Count - 1) % ExtraLayerPalette.Length];
         var layer = new CadLayer(name, color, 0.25, LineType.Continuous);
         ExecuteCommand(new AddLayerCommand(Document, layer, $"Add Layer {name}"));
     }
@@ -867,6 +1003,15 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (item.Model.IsLocked)
+        {
+            _statusBannerMessage = Loc["Error_CannotDeleteLockedLayer"];
+            _isStatusBannerError = true;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
+            return;
+        }
+
         int entityCount = Document.Entities.Count(e =>
             string.Equals(e.LayerName, item.Name, StringComparison.OrdinalIgnoreCase));
 
@@ -879,6 +1024,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
+        CancelCurrentTool();
         ExecuteCommand(new RemoveLayerCommand(
             Document,
             item.Name,
@@ -900,7 +1046,13 @@ public sealed partial class MainViewModel : ObservableObject
 
         foreach (CadEntity entity in SelectedEntities)
         {
-            if (Document.GetEffectiveLayer(entity).IsLocked)
+            CadLayer layer = Document.GetEffectiveLayer(entity);
+            if (!layer.IsVisible)
+            {
+                continue;
+            }
+
+            if (layer.IsLocked)
             {
                 anyLocked = true;
                 remaining.Add(entity);
@@ -918,6 +1070,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (toDelete.Count > 0)
         {
+            CancelCurrentTool();
             SelectedEntities = remaining.Count == 0 ? Array.Empty<CadEntity>() : remaining;
             ExecuteCommand(new RemoveEntitiesCommand(Document, toDelete, "Delete Selected"));
         }
@@ -958,7 +1111,9 @@ public sealed partial class MainViewModel : ObservableObject
             string unknownMsg = Loc.Format("Cmd_Unknown", trimmed);
             AppendCommandHistory($"> {trimmed} — {unknownMsg}");
             _statusBannerMessage = unknownMsg;
+            _isStatusBannerError = true;
             OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
             return false;
         }
 
@@ -1058,11 +1213,14 @@ public sealed partial class MainViewModel : ObservableObject
                 break;
         }
 
-        AppendCommandHistory($"> {trimmed} → {summary}");
+        string arrow = IsArabic ? "←" : "→";
+        AppendCommandHistory($"> {trimmed} {arrow} {summary}");
         if (!succeeded)
         {
             _statusBannerMessage = summary;
+            _isStatusBannerError = true;
             OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
         }
 
         return succeeded;
@@ -1074,9 +1232,36 @@ public sealed partial class MainViewModel : ObservableObject
         CommandHistoryLine2 = entry;
     }
 
+    public bool ConfirmDiscardUnsavedChanges()
+    {
+        if (!IsDirty || PromptConfirmUnsavedChanges is null)
+        {
+            return true;
+        }
+
+        UnsavedChangesChoice choice = PromptConfirmUnsavedChanges();
+        return choice switch
+        {
+            UnsavedChangesChoice.Discard => true,
+            UnsavedChangesChoice.Save => SaveAndConfirmClean(),
+            _ => false
+        };
+    }
+
+    private bool SaveAndConfirmClean()
+    {
+        SaveDocument();
+        return !IsDirty;
+    }
+
     [RelayCommand]
     private void NewDocument()
     {
+        if (!ConfirmDiscardUnsavedChanges())
+        {
+            return;
+        }
+
         CancelCurrentTool();
         History.Clear();
         _sampleTitleKey = null;
@@ -1091,6 +1276,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenSampleApartment()
     {
+        if (!ConfirmDiscardUnsavedChanges())
+        {
+            return;
+        }
+
         CancelCurrentTool();
         History.Clear();
         _sampleTitleKey = "File_SampleF2Title";
@@ -1105,6 +1295,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenSample1ASLogement()
     {
+        if (!ConfirmDiscardUnsavedChanges())
+        {
+            return;
+        }
+
         CancelCurrentTool();
         History.Clear();
         _sampleTitleKey = "File_Sample1ASTitle";
@@ -1119,6 +1314,11 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenDocument()
     {
+        if (!ConfirmDiscardUnsavedChanges())
+        {
+            return;
+        }
+
         string? path = PromptOpenFile?.Invoke();
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
@@ -1155,6 +1355,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             SpearCadSerializer.SaveToFile(Document, CurrentFilePath);
+            History.MarkClean();
             _statusBannerMessage = null;
             OnPropertyChanged(nameof(ActiveToolPrompt));
         }
@@ -1184,6 +1385,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             SpearCadSerializer.SaveToFile(Document, path);
+            History.MarkClean();
             _sampleTitleKey = null;
             _statusBannerMessage = null;
             CurrentFilePath = path;
@@ -1206,11 +1408,14 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ExportPdf()
     {
-        string defaultTitle = _sampleTitleKey == "File_Sample1ASTitle"
-            ? Loc["Pdf_DefaultDrawingTitle"]
-            : !string.IsNullOrWhiteSpace(CurrentFilePath)
+        string defaultTitle = _sampleTitleKey switch
+        {
+            "File_Sample1ASTitle" => Loc["Pdf_DefaultDrawingTitle"],
+            "File_SampleF2Title" => Loc["File_SampleF2Title"],
+            _ => !string.IsNullOrWhiteSpace(CurrentFilePath)
                 ? Path.GetFileNameWithoutExtension(CurrentFilePath)
-                : Loc["Pdf_DefaultDrawingTitle"];
+                : Loc["Pdf_DefaultDrawingTitle"]
+        };
 
         PdfExportOptions options;
         if (PromptPdfExportOptions is not null)
@@ -1290,7 +1495,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string message = Loc.Format(resourceKey, ex.Message);
         _statusBannerMessage = message;
+        _isStatusBannerError = true;
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
         ShowErrorMessage?.Invoke(Loc["Error_DialogTitle"], message);
     }
 
@@ -1312,15 +1519,26 @@ public sealed partial class MainViewModel : ObservableObject
         };
     }
 
+    public void ApplyUserSettings(UserAppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        SetLanguage(settings.Language);
+        IsLightCanvas = settings.IsLightCanvas;
+    }
+
     [RelayCommand]
     private void SetLanguage(string languageCode)
     {
         Loc.SetLanguage(languageCode);
+        _statusBannerMessage = null;
+        _isStatusBannerError = false;
+        _showingLockedWarning = false;
         OnPropertyChanged(nameof(IsEnglish));
         OnPropertyChanged(nameof(IsFrench));
         OnPropertyChanged(nameof(IsArabic));
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
         OnPropertyChanged(nameof(SelectedEntityTypeText));
         OnPropertyChanged(nameof(SelectedEntityDimensionsText));
         OnPropertyChanged(nameof(MultiSelectionText));
@@ -1329,6 +1547,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void CancelCurrentTool()
     {
+        ClearCanvasTransientInputRequested?.Invoke(this, EventArgs.Empty);
         ActiveTool.Cancel(new ToolContext
         {
             Document = Document,
@@ -1343,13 +1562,15 @@ public sealed partial class MainViewModel : ObservableObject
             CommitEntity = _ => { },
             NotifyEntityModified = () => { },
             RequestRedraw = BumpRenderVersion,
-            NotifyPromptChanged = () => { },
+            NotifyPromptChanged = () => OnPropertyChanged(nameof(ActiveToolPrompt)),
             NotifyLockedLayerBlocked = () => { }
         });
+        OnPropertyChanged(nameof(ActiveToolPrompt));
     }
 
     private void OnLayerFlagToggled(CadLayer layer, LayerFlagKind kind, bool oldValue, bool newValue)
     {
+        CancelCurrentTool();
         ExecuteCommand(new ToggleLayerFlagCommand(layer, kind, oldValue, newValue, $"Toggle {layer.Name} {kind}"));
     }
 
@@ -1360,13 +1581,17 @@ public sealed partial class MainViewModel : ObservableObject
         if (SelectedEntities.Count > 0)
         {
             var presentIds = new HashSet<Guid>(Document.Entities.Select(e => e.Id));
-            List<CadEntity> surviving = SelectedEntities.Where(e => presentIds.Contains(e.Id)).ToList();
+            List<CadEntity> surviving = SelectedEntities
+                .Where(e => presentIds.Contains(e.Id) && Document.GetEffectiveLayer(e).IsVisible)
+                .ToList();
             if (surviving.Count != SelectedEntities.Count)
             {
                 SelectedEntities = surviving.Count == 0 ? Array.Empty<CadEntity>() : surviving;
             }
         }
 
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(ActiveLayerName));
         OnPropertyChanged(nameof(DocumentEntitiesCount));
         OnPropertyChanged(nameof(CanUndo));

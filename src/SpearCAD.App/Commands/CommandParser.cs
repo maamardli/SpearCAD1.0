@@ -71,11 +71,34 @@ public static class CommandParser
             }
         }
 
-        // Strip combining marks from decomposed Latin characters (e.g., DÉPLACER -> DEPLACER)
-        // while keeping Arabic letters untouched.
+        // Strip combining marks from decomposed Latin characters (e.g., DÉPLACER -> DEPLACER),
+        // normalize Arabic letters (Alef variants, Ta Marbuta, Alef Maksura), and strip harakat/tatweel.
         var result = new StringBuilder(collapsed.Length);
         foreach (char ch in collapsed.ToString())
         {
+            if (ch is (>= '\u064B' and <= '\u065F') or '\u0670' or '\u0640')
+            {
+                continue;
+            }
+
+            if (ch is 'أ' or 'إ' or 'آ' or 'ٱ')
+            {
+                result.Append('ا');
+                continue;
+            }
+
+            if (ch == 'ة')
+            {
+                result.Append('ه');
+                continue;
+            }
+
+            if (ch == 'ى')
+            {
+                result.Append('ي');
+                continue;
+            }
+
             if (ch <= '\u024F')
             {
                 string decomposed = ch.ToString().Normalize(NormalizationForm.FormD);
@@ -126,13 +149,13 @@ public static class CommandParser
         RegisterTool("Arc", "A", "ARC", "قوس");
         RegisterTool("Hatch", "H", "BH", "HATCH", "HACHURE", "HACHURES", "تهشير");
         RegisterTool("Text", "T", "DT", "TEXT", "TEXTE", "نص");
-        RegisterTool("Dimension", "D", "DIM", "DIMENSION", "COT", "COTATION", "أبعاد", "ابعاد");
+        RegisterTool("Dimension", "D", "DIM", "DIMENSION", "COT", "COTATION", "أبعاد", "ابعاد", "ترقيم");
 
         // Modify tools
         RegisterTool("Move", "M", "MOVE", "DEPLACER", "تحريك");
         RegisterTool("Copy", "CO", "CP", "COPY", "COPIER", "نسخ");
         RegisterTool("Rotate", "RO", "ROTATE", "ROTATION", "تدوير");
-        RegisterTool("Mirror", "MI", "MIRROR", "MIROIR", "انعكاس");
+        RegisterTool("Mirror", "MI", "MIRROR", "MIROIR", "انعكاس", "تناظر");
         RegisterTool("Offset", "O", "OFFSET", "DECALER", "إزاحة", "ازاحة");
         RegisterTool("Trim", "TR", "TRIM", "AJUSTER", "تقليص", "قص");
         RegisterTool("Extend", "EX", "EXTEND", "PROLONGER", "تمديد");

@@ -22,6 +22,12 @@ public interface IDrawingTool
     /// <summary>Whether OSNAP/Ortho/Grid snapping should run while hovering/clicking with this tool.</summary>
     bool UseSnapping => true;
 
+    /// <summary>Whether the tool is currently mid-operation (used for staged Escape cancellation).</summary>
+    bool HasActiveOperation => false;
+
+    /// <summary>Whether the viewport should capture the mouse after left mouse-down for dragging.</summary>
+    bool NeedsMouseCapture => false;
+
     /// <summary>Anchor point for Ortho (F8), Perpendicular OSNAP, and Dynamic Dimension Input.</summary>
     Point2D? BasePoint => null;
 

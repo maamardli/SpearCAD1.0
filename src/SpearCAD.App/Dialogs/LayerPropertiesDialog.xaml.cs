@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using SpearCAD.App.Localization;
+using SpearCAD.App.Themes;
 using SpearCAD.Core.Layers;
 
 namespace SpearCAD.App.Dialogs;
@@ -17,20 +18,20 @@ public sealed record LayerDialogResult(
 
 public partial class LayerPropertiesDialog : Window
 {
-    private static readonly CadColor[] SwatchPalette =
+    private static readonly (CadColor Color, string Label)[] SwatchPalette =
     [
-        CadColor.FromRgb(255, 255, 255), // White
-        CadColor.FromRgb(56, 189, 248),  // Cyan-Blue
-        CadColor.FromRgb(245, 158, 11),  // Amber
-        CadColor.FromRgb(34, 197, 94),   // Green
-        CadColor.FromRgb(232, 121, 249), // Magenta
-        CadColor.FromRgb(239, 68, 68),   // Red
-        CadColor.FromRgb(167, 139, 250), // Violet
-        CadColor.FromRgb(45, 212, 191),  // Teal
-        CadColor.FromRgb(251, 146, 60),  // Orange
-        CadColor.FromRgb(250, 204, 21),  // Yellow
-        CadColor.FromRgb(148, 163, 184), // Slate
-        CadColor.FromRgb(17, 24, 39)     // Dark Ink
+        (CadColor.FromRgb(255, 255, 255), "White (#FFFFFF)"),
+        (CadColor.FromRgb(56, 189, 248),  "Cyan-Blue (#38BDF8)"),
+        (CadColor.FromRgb(245, 158, 11),  "Amber (#F59E0B)"),
+        (CadColor.FromRgb(34, 197, 94),   "Green (#22C55E)"),
+        (CadColor.FromRgb(232, 121, 249), "Magenta (#E879F9)"),
+        (CadColor.FromRgb(239, 68, 68),   "Red (#EF4444)"),
+        (CadColor.FromRgb(167, 139, 250), "Violet (#A78BFA)"),
+        (CadColor.FromRgb(45, 212, 191),  "Teal (#2DD4BF)"),
+        (CadColor.FromRgb(251, 146, 60),  "Orange (#FB923C)"),
+        (CadColor.FromRgb(250, 204, 21),  "Yellow (#FACC15)"),
+        (CadColor.FromRgb(148, 163, 184), "Slate (#94A3B8)"),
+        (CadColor.FromRgb(17, 24, 39),    "Dark Ink (#111827)")
     ];
 
     private static readonly double[] StandardLineWeights = [0.15, 0.20, 0.25, 0.35, 0.50];
@@ -60,15 +61,17 @@ public partial class LayerPropertiesDialog : Window
 
         InitializeComponent();
         DataContext = this;
+        WindowChromeHelper.ApplyDarkChromeAndIcon(this);
 
-        NameBox.Text = existingLayer?.Name ?? SuggestNewLayerName(existingLayerNames);
+        NameBox.Text = existingLayer?.Name ?? SuggestNewLayerName(existingLayerNames, Loc["Layer_DefaultPrefix"]);
         if (_isDefaultLayer)
         {
             NameBox.IsReadOnly = true;
             NameBox.Opacity = 0.7;
+            NameBox.ToolTip = Loc["Tip_DefaultLayerProtected"];
         }
 
-        _selectedColor = existingLayer?.Color ?? SwatchPalette[1];
+        _selectedColor = existingLayer?.Color ?? SwatchPalette[1].Color;
         AdaptiveColorBox.IsChecked = existingLayer?.IsAdaptiveColor == true;
 
         BuildColorSwatches();
@@ -93,7 +96,7 @@ public partial class LayerPropertiesDialog : Window
 
     private void BuildColorSwatches()
     {
-        foreach (CadColor color in SwatchPalette)
+        foreach ((CadColor color, string label) in SwatchPalette)
         {
             var innerBrush = new SolidColorBrush(Color.FromArgb(color.A, color.R, color.G, color.B));
             innerBrush.Freeze();
@@ -109,25 +112,42 @@ public partial class LayerPropertiesDialog : Window
 
             var outer = new Border
             {
-                Margin = new Thickness(3),
                 Padding = new Thickness(2),
                 CornerRadius = new CornerRadius(5),
                 BorderThickness = new Thickness(2),
                 BorderBrush = Brushes.Transparent,
-                Cursor = Cursors.Hand,
                 Child = inner
             };
 
+            var button = new Button
+            {
+                Margin = new Thickness(2),
+                Padding = new Thickness(0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = Cursors.Hand,
+                ToolTip = label,
+                Content = outer,
+                Focusable = true
+            };
+            button.SetValue(System.Windows.Automation.AutomationProperties.NameProperty, label);
+
+            var template = new ControlTemplate(typeof(Button));
+            template.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
+            button.Template = template;
+
             CadColor captured = color;
-            outer.MouseLeftButtonDown += (_, _) =>
+            button.Click += (_, _) =>
             {
                 _selectedColor = captured;
                 AdaptiveColorBox.IsChecked = false;
                 SelectSwatchVisual(captured);
             };
+            button.GotKeyboardFocus += (_, _) => SelectSwatchVisual(captured);
+            button.LostKeyboardFocus += (_, _) => SelectSwatchVisual(_selectedColor);
 
             _swatchBorders.Add((color, outer));
-            ColorGrid.Children.Add(outer);
+            ColorGrid.Children.Add(button);
         }
     }
 
@@ -169,13 +189,14 @@ public partial class LayerPropertiesDialog : Window
         LineWeightCombo.SelectedIndex = selectedIndex;
     }
 
-    private static string SuggestNewLayerName(IReadOnlyCollection<string> existingNames)
+    private static string SuggestNewLayerName(IReadOnlyCollection<string> existingNames, string prefix)
     {
+        string safePrefix = string.IsNullOrWhiteSpace(prefix) ? "Layer" : prefix.Trim();
         int index = existingNames.Count;
         string candidate;
         do
         {
-            candidate = $"Layer_{index}";
+            candidate = $"{safePrefix}_{index}";
             index++;
         }
         while (existingNames.Any(n => string.Equals(n, candidate, StringComparison.OrdinalIgnoreCase)));

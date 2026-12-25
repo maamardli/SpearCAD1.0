@@ -22,7 +22,13 @@
                  BorderBrush="{StaticResource BorderSubtleBrush}"
                  BorderThickness="1"
                  CaretBrush="{StaticResource AccentBlueBrush}"
-                 Margin="0,0,0,12" />
+                 Margin="0,0,0,4" />
+        <TextBlock x:Name="ValidationErrorText"
+                   FontSize="11.5"
+                   Foreground="{StaticResource DangerBrush}"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed"
+                   Margin="0,0,0,8" />
 
         <Grid Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
@@ -71,18 +77,25 @@
                        FontSize="12"
                        Foreground="{StaticResource TextSecondaryBrush}"
                        VerticalAlignment="Center"
-                       Margin="0,0,12,0" />
+                       Margin="0,0,10,0" />
             <RadioButton x:Name="AlignLeftRadio"
                          GroupName="TextAlign"
+                         Style="{StaticResource ToolToggleButtonStyle}"
                          Content="{Binding Loc[Dialog_Text_AlignLeft]}"
-                         Foreground="{StaticResource TextPrimaryBrush}"
-                         VerticalAlignment="Center"
-                         Margin="0,0,14,0" />
+                         Padding="12,4"
+                         Margin="2,0" />
             <RadioButton x:Name="AlignCenterRadio"
                          GroupName="TextAlign"
+                         Style="{StaticResource ToolToggleButtonStyle}"
                          Content="{Binding Loc[Dialog_Text_AlignCenter]}"
-                         Foreground="{StaticResource TextPrimaryBrush}"
-                         VerticalAlignment="Center" />
+                         Padding="12,4"
+                         Margin="2,0" />
+            <RadioButton x:Name="AlignRightRadio"
+                         GroupName="TextAlign"
+                         Style="{StaticResource ToolToggleButtonStyle}"
+                         Content="{Binding Loc[Dialog_Text_AlignRight]}"
+                         Padding="12,4"
+                         Margin="2,0" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

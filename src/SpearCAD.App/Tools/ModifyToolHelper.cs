@@ -1,5 +1,6 @@
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
 using SpearCAD.Core.Selection;
 
 namespace SpearCAD.App.Tools;
@@ -39,7 +40,8 @@ internal static class ModifyToolHelper
         var result = new List<CadEntity>();
         foreach (CadEntity entity in context.SelectedEntities)
         {
-            if (!context.Document.GetEffectiveLayer(entity).IsLocked)
+            CadLayer layer = context.Document.GetEffectiveLayer(entity);
+            if (layer.IsVisible && !layer.IsLocked)
             {
                 result.Add(entity);
             }

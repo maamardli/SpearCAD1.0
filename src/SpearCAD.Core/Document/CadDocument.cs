@@ -65,6 +65,8 @@ public sealed class CadDocument
             throw new ArgumentException("Layer name cannot be empty.", nameof(layer));
         }
 
+        layer.Name = layer.Name.Trim();
+
         if (GetLayer(layer.Name) is not null)
         {
             throw new InvalidOperationException($"A layer named '{layer.Name}' already exists.");
@@ -185,6 +187,28 @@ public sealed class CadDocument
     /// </summary>
     public void EnsureDefaultLayerConsistency()
     {
+        Layers ??= [];
+        Entities ??= [];
+
+        Layers.RemoveAll(l => l is null);
+        Entities.RemoveAll(e => e is null);
+
+        var seenLayerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var uniqueLayers = new List<CadLayer>(Layers.Count);
+        foreach (CadLayer layer in Layers)
+        {
+            string trimmed = layer.Name?.Trim() ?? string.Empty;
+            if (trimmed.Length == 0 || !seenLayerNames.Add(trimmed))
+            {
+                continue;
+            }
+
+            layer.Name = trimmed;
+            uniqueLayers.Add(layer);
+        }
+
+        Layers = uniqueLayers;
+
         if (GetLayer(CadLayer.DefaultLayerName) is null)
         {
             Layers.Insert(0, new CadLayer(
@@ -195,9 +219,28 @@ public sealed class CadDocument
                 isAdaptiveColor: true));
         }
 
-        if (GetLayer(ActiveLayerName) is null)
+        if (string.IsNullOrWhiteSpace(ActiveLayerName) || GetLayer(ActiveLayerName) is null)
         {
             ActiveLayerName = CadLayer.DefaultLayerName;
+        }
+        else
+        {
+            ActiveLayerName = ActiveLayerName.Trim();
+        }
+
+        var seenEntityIds = new HashSet<Guid>();
+        foreach (CadEntity entity in Entities)
+        {
+            if (entity.Id == Guid.Empty || !seenEntityIds.Add(entity.Id))
+            {
+                Guid freshId;
+                do
+                {
+                    freshId = Guid.NewGuid();
+                }
+                while (!seenEntityIds.Add(freshId));
+                entity.Id = freshId;
+            }
         }
     }
 }

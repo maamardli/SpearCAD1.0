@@ -2,6 +2,7 @@ using System.Windows.Input;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
 using SpearCAD.Core.Modify;
 
 namespace SpearCAD.App.Tools;
@@ -20,6 +21,7 @@ public sealed class OffsetTool : IDrawingTool
     public string ToolId => "Offset";
     public string NameKey => "Tool_Offset";
     public string StatusPromptKey => _sourceEntity is null ? "Prompt_Offset_Select" : "Prompt_Offset_Side";
+    public bool HasActiveOperation => _sourceEntity is not null;
     public bool UseSnapping => false;
     public CadEntity? PreviewEntity => _preview;
 
@@ -78,7 +80,8 @@ public sealed class OffsetTool : IDrawingTool
             return;
         }
 
-        if (context.Document.GetEffectiveLayer(_sourceEntity).IsLocked)
+        CadLayer srcLayer = context.Document.GetEffectiveLayer(_sourceEntity);
+        if (!srcLayer.IsVisible || srcLayer.IsLocked)
         {
             context.NotifyLockedLayerBlocked();
             return;

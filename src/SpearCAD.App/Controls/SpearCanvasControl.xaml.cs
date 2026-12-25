@@ -27,8 +27,16 @@ public partial class SpearCanvasControl : UserControl
     private const double HitToleranceScreenDips = 6.0;
     private const double SnapApertureScreenDips = 12.0;
 
+    private static readonly SolidColorBrush DarkCanvasBgBrush = new(Color.FromRgb(0x1A, 0x1D, 0x24));
+    private static readonly SolidColorBrush LightCanvasBgBrush = new(Color.FromRgb(0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush DarkOverlayBgBrush = new(Color.FromArgb(0xEE, 0x18, 0x1B, 0x22));
+    private static readonly SolidColorBrush LightOverlayBgBrush = new(Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF));
+    private static readonly SolidColorBrush DarkOverlayFgBrush = new(Color.FromRgb(0xE2, 0xE8, 0xF0));
+    private static readonly SolidColorBrush LightOverlayFgBrush = new(Color.FromRgb(0x0F, 0x17, 0x2A));
     private static readonly SolidColorBrush PassiveBorderBrush = new(Color.FromRgb(0x47, 0x55, 0x69));
     private static readonly SolidColorBrush ActiveTypingBorderBrush = new(Color.FromRgb(0x38, 0xBD, 0xF8));
+    private static readonly SolidColorBrush LightPassiveBorderBrush = new(Color.FromRgb(0x94, 0xA3, 0xB8));
+    private static readonly SolidColorBrush LightActiveTypingBorderBrush = new(Color.FromRgb(0x02, 0x84, 0xC7));
 
     private readonly ViewportCamera _camera = new();
     private CadCanvasRenderer? _renderer;
@@ -166,6 +174,20 @@ public partial class SpearCanvasControl : UserControl
     public Func<bool?>? ConfirmMirrorEraseSource { get; set; }
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
 
+    static SpearCanvasControl()
+    {
+        DarkCanvasBgBrush.Freeze();
+        LightCanvasBgBrush.Freeze();
+        DarkOverlayBgBrush.Freeze();
+        LightOverlayBgBrush.Freeze();
+        DarkOverlayFgBrush.Freeze();
+        LightOverlayFgBrush.Freeze();
+        PassiveBorderBrush.Freeze();
+        ActiveTypingBorderBrush.Freeze();
+        LightPassiveBorderBrush.Freeze();
+        LightActiveTypingBorderBrush.Freeze();
+    }
+
     public SpearCanvasControl()
     {
         InitializeComponent();
@@ -177,9 +199,6 @@ public partial class SpearCanvasControl : UserControl
         MouseUp += OnCanvasMouseUp;
         MouseWheel += OnCanvasMouseWheel;
         MouseLeave += OnCanvasMouseLeave;
-        KeyDown += OnCanvasKeyDown;
-        KeyUp += OnCanvasKeyUp;
-        TextInput += OnCanvasTextInput;
     }
 
     public void RequestRedraw()
@@ -247,6 +266,11 @@ public partial class SpearCanvasControl : UserControl
     {
         if (d is SpearCanvasControl control)
         {
+            if (e.Property == IsLightCanvasProperty)
+            {
+                control.Background = control.IsLightCanvas ? LightCanvasBgBrush : DarkCanvasBgBrush;
+            }
+
             control.RequestRedraw();
         }
     }
@@ -379,14 +403,21 @@ public partial class SpearCanvasControl : UserControl
             return;
         }
 
-        if (toolButton == ToolMouseButton.Left)
+        if (_isTypingDimension &&
+            ActiveTool.GetDynamicInputInfo()?.Mode is DynamicInputMode.OffsetDistance or DynamicInputMode.HatchSpacing)
         {
-            CaptureMouse();
+            TryCommitTypedDimension();
         }
 
         Point2D worldPoint = ResolveInputPoint(screenPos);
         ActiveTool.OnMouseDown(worldPoint, toolButton.Value, CreateToolContext());
         ClearDynamicInput();
+
+        if (toolButton == ToolMouseButton.Left && ActiveTool.NeedsMouseCapture)
+        {
+            CaptureMouse();
+        }
+
         e.Handled = true;
     }
 
@@ -466,17 +497,29 @@ public partial class SpearCanvasControl : UserControl
         RequestRedraw();
     }
 
-    public bool HandleViewportKeyDown(Key key)
+    public bool HandleViewportKeyDown(Key key, ModifierKeys modifiers = ModifierKeys.None)
     {
         if (key == Key.Escape)
         {
-            ClearDynamicInput();
-            _activeSnap = null;
-            if (Document is not null && ActiveTool is not null)
+            // Stage 1: clear typed dynamic input buffer only.
+            if (_isTypingDimension)
             {
-                ActiveTool.Cancel(CreateToolContext());
+                ClearDynamicInput();
+                RequestRedraw();
+                return true;
             }
 
+            // Stage 2: cancel in-progress tool operation while staying in the tool.
+            if (Document is not null && ActiveTool is not null && ActiveTool.HasActiveOperation)
+            {
+                ActiveTool.Cancel(CreateToolContext());
+                _activeSnap = null;
+                RequestRedraw();
+                return true;
+            }
+
+            // Stage 3/4: hand off to MainViewModel (exit tool to Select, or clear selection).
+            _activeSnap = null;
             EscapeRequested?.Invoke(this, EventArgs.Empty);
             RequestRedraw();
             return true;
@@ -512,26 +555,46 @@ public partial class SpearCanvasControl : UserControl
             return false;
         }
 
-        if (key == Key.Space)
+        bool hasCtrlOrAlt = (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0;
+        bool hasShift = (modifiers & ModifierKeys.Shift) != 0;
+
+        if (hasCtrlOrAlt)
+        {
+            return false;
+        }
+
+        if (key == Key.Space && !hasShift)
         {
             _isSpaceHeld = true;
             Cursor = Cursors.Hand;
             return true;
         }
 
-        if (key == Key.Z)
+        if (key == Key.Z && !hasShift)
         {
             ZoomExtents();
             return true;
         }
 
-        if (key == Key.Delete && SelectedEntities.Count > 0)
+        if (key is Key.Add or Key.OemPlus)
+        {
+            ZoomIn();
+            return true;
+        }
+
+        if (key is Key.Subtract or Key.OemMinus && !hasShift)
+        {
+            ZoomOut();
+            return true;
+        }
+
+        if (key == Key.Delete && !hasShift && SelectedEntities.Count > 0)
         {
             DeleteSelectedRequested?.Invoke(this, EventArgs.Empty);
             return true;
         }
 
-        if (Document is not null && ActiveTool is not null && ActiveTool.OnKeyDown(key, CreateToolContext()))
+        if (!hasShift && Document is not null && ActiveTool is not null && ActiveTool.OnKeyDown(key, CreateToolContext()))
         {
             RequestRedraw();
             return true;
@@ -552,6 +615,15 @@ public partial class SpearCanvasControl : UserControl
         }
     }
 
+    public void ReleaseHeldSpace()
+    {
+        if (_isSpaceHeld || _isPanning)
+        {
+            _isSpaceHeld = false;
+            StopPanning();
+        }
+    }
+
     public bool HandleViewportTextInput(string text)
     {
         DynamicInputInfo? info = ActiveTool?.GetDynamicInputInfo();
@@ -563,14 +635,8 @@ public partial class SpearCanvasControl : UserControl
         bool acceptedAny = false;
         foreach (char ch in text)
         {
-            bool allowMinus = ch == '-' && info.Mode == DynamicInputMode.Angle && _dimensionBuffer.Length == 0;
-            if (char.IsDigit(ch) || ch is '.' or ',' or 'x' or 'X' or ';' or ' ' || allowMinus)
+            if (DynamicInputParser.IsCharacterAllowed(ch, info.Mode, _dimensionBuffer))
             {
-                if (!_isTypingDimension && ch == ' ')
-                {
-                    continue;
-                }
-
                 _isTypingDimension = true;
                 _dimensionBuffer += ch;
                 acceptedAny = true;
@@ -588,27 +654,6 @@ public partial class SpearCanvasControl : UserControl
         }
 
         return acceptedAny;
-    }
-
-    private void OnCanvasKeyDown(object sender, KeyEventArgs e)
-    {
-        if (HandleViewportKeyDown(e.Key))
-        {
-            e.Handled = true;
-        }
-    }
-
-    private void OnCanvasKeyUp(object sender, KeyEventArgs e)
-    {
-        HandleViewportKeyUp(e.Key);
-    }
-
-    private void OnCanvasTextInput(object sender, TextCompositionEventArgs e)
-    {
-        if (HandleViewportTextInput(e.Text))
-        {
-            e.Handled = true;
-        }
     }
 
     private Point2D ResolveInputPoint(Point2D screenPos)
@@ -663,95 +708,13 @@ public partial class SpearCanvasControl : UserControl
             return;
         }
 
-        if (TryParseDimensionBuffer(_dimensionBuffer, info.Mode, out double primary, out double? secondary))
+        if (DynamicInputParser.TryParse(_dimensionBuffer, info.Mode, out double primary, out double? secondary))
         {
             ActiveTool.TryCommitNumericInput(primary, secondary, CreateToolContext());
         }
 
         ClearDynamicInput();
         RequestRedraw();
-    }
-
-    private static bool TryParseDimensionBuffer(
-        string buffer,
-        DynamicInputMode mode,
-        out double primary,
-        out double? secondary)
-    {
-        primary = 0.0;
-        secondary = null;
-        string trimmed = buffer.Trim();
-        if (string.IsNullOrEmpty(trimmed))
-        {
-            return false;
-        }
-
-        if (mode == DynamicInputMode.Angle)
-        {
-            string normalized = trimmed.Replace(',', '.');
-            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double degrees) &&
-                double.IsFinite(degrees))
-            {
-                primary = degrees;
-                return true;
-            }
-
-            return false;
-        }
-
-        if (mode == DynamicInputMode.WidthAndHeight)
-        {
-            string[] parts = SplitDimensionParts(trimmed);
-            if (parts.Length == 2 &&
-                TryParsePositiveNumber(parts[0], out double w) &&
-                TryParsePositiveNumber(parts[1], out double h))
-            {
-                primary = w;
-                secondary = h;
-                return true;
-            }
-        }
-
-        if (TryParsePositiveNumber(trimmed, out double single))
-        {
-            primary = single;
-            return true;
-        }
-
-        return false;
-    }
-
-    private static string[] SplitDimensionParts(string input)
-    {
-        if (input.IndexOfAny(['x', 'X', ';', ' ']) >= 0)
-        {
-            return input.Split(['x', 'X', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        // If user typed "4.20,3.50" (dot + comma) or "4,20,3,50" (two commas), split appropriately.
-        int commaCount = input.Count(c => c == ',');
-        if (commaCount == 1 && input.Contains('.'))
-        {
-            return input.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        if (commaCount == 2)
-        {
-            int mid = input.IndexOf(',', input.IndexOf(',') + 1);
-            if (mid > 0)
-            {
-                return [input[..mid].Trim(), input[(mid + 1)..].Trim()];
-            }
-        }
-
-        return [input];
-    }
-
-    private static bool TryParsePositiveNumber(string text, out double value)
-    {
-        string normalized = text.Trim().Replace(',', '.');
-        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
-               value > 1e-6;
     }
 
     private void UpdateDynamicInputOverlay()
@@ -763,9 +726,12 @@ public partial class SpearCanvasControl : UserControl
             return;
         }
 
+        DynamicInputOverlay.Background = IsLightCanvas ? LightOverlayBgBrush : DarkOverlayBgBrush;
+        DynamicInputText.Foreground = IsLightCanvas ? LightOverlayFgBrush : DarkOverlayFgBrush;
+
         if (_isTypingDimension)
         {
-            DynamicInputOverlay.BorderBrush = ActiveTypingBorderBrush;
+            DynamicInputOverlay.BorderBrush = IsLightCanvas ? LightActiveTypingBorderBrush : ActiveTypingBorderBrush;
             DynamicInputText.Text = info.Mode switch
             {
                 DynamicInputMode.WidthAndHeight => $"W×H: {_dimensionBuffer}_ m",
@@ -777,7 +743,7 @@ public partial class SpearCanvasControl : UserControl
         }
         else
         {
-            DynamicInputOverlay.BorderBrush = PassiveBorderBrush;
+            DynamicInputOverlay.BorderBrush = IsLightCanvas ? LightPassiveBorderBrush : PassiveBorderBrush;
             DynamicInputText.Text = info.Mode switch
             {
                 DynamicInputMode.WidthAndHeight => string.Format(
@@ -891,8 +857,24 @@ public partial class SpearCanvasControl : UserControl
         RequestRedraw = RequestRedraw,
         NotifyPromptChanged = () => ToolPromptChanged?.Invoke(this, EventArgs.Empty),
         NotifyLockedLayerBlocked = () => LockedLayerBlocked?.Invoke(this, EventArgs.Empty),
-        ConfirmMirrorEraseSource = () => ConfirmMirrorEraseSource?.Invoke(),
-        PromptTextInput = initial => PromptTextInput?.Invoke(initial),
+        ConfirmMirrorEraseSource = () =>
+        {
+            if (IsMouseCaptured)
+            {
+                ReleaseMouseCapture();
+            }
+
+            return ConfirmMirrorEraseSource?.Invoke();
+        },
+        PromptTextInput = initial =>
+        {
+            if (IsMouseCaptured)
+            {
+                ReleaseMouseCapture();
+            }
+
+            return PromptTextInput?.Invoke(initial);
+        },
         MeasureTextWorldWidth = MeasureWorldWidth
     };
 

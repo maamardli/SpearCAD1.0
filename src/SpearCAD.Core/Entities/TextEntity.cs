@@ -9,7 +9,8 @@ namespace SpearCAD.Core.Entities;
 public enum TextAlignment
 {
     Left,
-    Center
+    Center,
+    Right
 }
 
 /// <summary>
@@ -99,9 +100,12 @@ public sealed class TextEntity : CadEntity
     private (double MinX, double MaxX, double MinY, double MaxY) GetLocalBounds()
     {
         double w = EffectiveWidthWorld;
-        return Alignment == TextAlignment.Center
-            ? (-w * 0.5, w * 0.5, -TextHeight * 0.5, TextHeight * 0.5)
-            : (0.0, w, -TextHeight * 0.22, TextHeight * 0.95);
+        return Alignment switch
+        {
+            TextAlignment.Center => (-w * 0.5, w * 0.5, -TextHeight * 0.5, TextHeight * 0.5),
+            TextAlignment.Right => (-w, 0.0, -TextHeight * 0.22, TextHeight * 0.95),
+            _ => (0.0, w, -TextHeight * 0.22, TextHeight * 0.95)
+        };
     }
 
     public override IReadOnlyList<Point2D> GetGripPoints() => [InsertionPoint];
