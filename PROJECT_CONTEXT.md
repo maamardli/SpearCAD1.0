@@ -174,6 +174,27 @@ flowchart TB
   - Added 16 new keys with 100% parity across `en.json`, `fr.json`, and `ar.json`.
   - Updated `TransformAndAnnotationTests.cs` & `SamplePlanGeneratorTests.cs` for `ShowUnitSuffix = false`, and added `tests/SpearCAD.Tests/Phase8Tests.cs` (6 new tests).
 
+### Phase 9 (v1.2a) — Vector Toolbar Icons, Pan/Zoom Buttons & Trilingual Command Line ✅
+- **Vector Icons & School-Lab Navigation (`src/SpearCAD.App/Resources/Icons.xaml`, `SpearTheme.xaml`, `PanTool.cs`):**
+  - Added 27 crisp 16×16 stroke-based WPF `Geometry` icons merged via `App.xaml` and rendered automatically via `Tag` bindings in `ToolbarButtonStyle` / `ToolToggleButtonStyle` (clean RTL mirroring in Arabic).
+  - Added `PanTool` (`P`, left-drag panning) and explicit **Pan**, **Zoom +**, and **Zoom -** toolbar buttons (`View` menu entries included) for lab PCs without working scroll wheels.
+- **Trilingual Command Line (`src/SpearCAD.App/Commands/CommandParser.cs`, `MainWindow.xaml`, `MainViewModel.cs`):**
+  - Added a collapsible single-line Command Bar (`سطر الأوامر`) docked directly above the bottom status bar with an expandable 2-line rolling history readout (`▲/▼`), `Up`-arrow recall, and automatic focus return to `SpearCanvasControl` on `Enter`/`Escape`.
+  - Built `CommandParser` supporting English, French (accented & unaccented), and Arabic (including multi-word `خط متعدد` and Alef variants) aliases across Draw, Modify, View, History, and Grouping commands.
+  - Added 14 new trilingual keys with 100% parity across `en.json`, `fr.json`, and `ar.json`, plus `tests/SpearCAD.Tests/Phase9Tests.cs` (80 test cases).
+
+### Phase 10 (v1.2b) — Scaled Architectural PDF Export (`Cartouche`) & 1AS `Logement` Sample ✅
+- **Scaled Architectural PDF Export (`src/SpearCAD.App/Export/` & `Dialogs/PdfExportDialog.xaml`):**
+  - Added `PdfPaperSize` (`A4`, `A3`), `PdfOrientation` (`Landscape`, `Portrait`), `PdfScaleMode` (`FitToPage`, `1:50`, `1:100`, `1:200`), `PdfTitleBlockLabels`, and `PdfExportOptions`.
+  - Added `CadExportService.ComputePdfLayout` and `ExportToPdf` using native `SKDocument.CreatePdf(...)` (zero extra dependencies) with exact metric-to-PDF-point conversion (`1 mm = 72 / 25.4 pt`), crisp clipped drawing bounds, architectural outer frame, and a 3-row Algerian `Cartouche` (Title, Lycée, Class, Student, Scale, Date) shaped with `TextShapingService` for Arabic/French/English.
+  - Added `ViewportCamera.SetView`, optional `strokeScale`/`clearBackground` on `CadCanvasRenderer.RenderForExport`, and lowered PDF dimension font clamp to `6f`.
+  - Added localized `PdfExportDialog` and `File → Export to PDF (Scaled Sheet)...`.
+- **Built-In 1AS Practical Course Sample (`SamplePlanGenerator.Create1ASLogementPlan()`):**
+  - Models the `8.10 × 8.60 m` (axis-to-axis) / `8.40 × 8.90 m` (exterior) Algerian 1AS Civil Engineering practical exercise across `AXES` (`Center` dash-dot + centered bubbles `1, 2, 3, A, B, C`), `Poteaux` (9 grouped `0.30 × 0.30 m` adaptive solid-hatched columns), `Murs` (`0.30 m` double exterior walls with cavity lines + `0.15`/`0.10 m` interior partitions with openings), `Menuiserie` (5 grouped `0.80`/`0.90 m` doors + 5 windows), `Cotation` (clean chained `3.90`, `4.20`, `8.40` and `4.00`, `4.60`, `8.90`), and `Texte` (centered room labels).
+  - Exposed both samples under `File → Open Sample`.
+- **Automated Tests & Localization:**
+  - Added 25 new trilingual keys with 100% parity across `en.json`, `fr.json`, and `ar.json`, plus `tests/SpearCAD.Tests/Phase10Tests.cs` (4 new tests).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -203,7 +224,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **76 / 76 Passed** (`SpearCAD.Tests`)
+- **Tests:** **160 / 160 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -237,7 +258,9 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 6 (v1.1a):** Full Layer Manager Dialog (`UpdateLayerCommand` / `RemoveLayerCommand` / `LayerPropertiesDialog` + Active Layer dropdown), Classroom Light/Dark Canvas toggle, `0.30 m`/`0.15 m` wall offset presets, and Algerian 1AS terminology alignment (62 passing tests).
 - [x] **Phase 7 (v1.1b):** Hatching (`HatchEntity` + `HatchTool` + clipped SkiaSharp viewport/PNG/SVG rendering), Lightweight Entity Grouping (`Guid? GroupId`, `SetEntityGroupCommand`, `Ctrl+G`/`Ctrl+Shift+G`, group-aware selection & copy remapping), and Area/Centroid Inspector readouts (70 passing tests).
 - [x] **Phase 8 (v1.1c):** Extend tool (`Prolonger`, `X`), Bidirectional (`Tab`) & 3-Point `ArcTool`, Chained Dimensions (`C`) with clean unit-less architectural formatting (`ShowUnitSuffix = false`), and Centered Axis Text (`TextAlignment.Center`) (76 passing tests).
-- [ ] **Phase 9 (Suggested Next):** DXF import/export, 1:50 / 1:100 architectural scale PDF printing & title blocks, and additional Algerian civil-engineering starter templates.
+- [x] **Phase 9 (v1.2a):** Crisp 16×16 vector toolbar icons (`Resources/Icons.xaml`), explicit **Pan** / **Zoom +** / **Zoom -** school-lab buttons, and collapsible trilingual Command Line (`سطر الأوامر` + `CommandParser`) (156 passing tests).
+- [x] **Phase 10 (v1.2b):** Scaled architectural PDF export (`SKDocument.CreatePdf`, A4/A3, `Fit`/`1:50`/`1:100`/`1:200`, Algerian `Cartouche` with HarfBuzz shaping) and built-in 1AS Practical Course `Logement` sample plan (160 passing tests).
+- [ ] **Phase 11 (Suggested Next):** DXF import/export, additional Algerian civil-engineering starter templates, and classroom exercise sheets.
 
 ---
 

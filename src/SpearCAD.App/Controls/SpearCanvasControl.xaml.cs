@@ -200,6 +200,22 @@ public partial class SpearCanvasControl : UserControl
         RequestRedraw();
     }
 
+    public void ZoomIn()
+    {
+        Point2D center = new(Math.Max(1.0, ActualWidth) * 0.5, Math.Max(1.0, ActualHeight) * 0.5);
+        _camera.ZoomAt(center, 1.25);
+        ZoomChanged?.Invoke(this, _camera.Zoom);
+        RequestRedraw();
+    }
+
+    public void ZoomOut()
+    {
+        Point2D center = new(Math.Max(1.0, ActualWidth) * 0.5, Math.Max(1.0, ActualHeight) * 0.5);
+        _camera.ZoomAt(center, 1.0 / 1.25);
+        ZoomChanged?.Invoke(this, _camera.Zoom);
+        RequestRedraw();
+    }
+
     public void ResetView()
     {
         _camera.ResetToDefaultView(ActualWidth, ActualHeight);
@@ -241,6 +257,7 @@ public partial class SpearCanvasControl : UserControl
         {
             control._activeSnap = null;
             control.ClearDynamicInput();
+            control.Cursor = control.ActiveTool is PanTool ? Cursors.Hand : Cursors.Cross;
             control.RequestRedraw();
         }
     }
@@ -331,9 +348,16 @@ public partial class SpearCanvasControl : UserControl
             return;
         }
 
-        if (e.ChangedButton == MouseButton.Left && _isSpaceHeld)
+        if (e.ChangedButton == MouseButton.Left && (_isSpaceHeld || ActiveTool is PanTool))
         {
             StartPanning(screenPos);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.ChangedButton == MouseButton.Right && ActiveTool is PanTool)
+        {
+            EscapeRequested?.Invoke(this, EventArgs.Empty);
             e.Handled = true;
             return;
         }
@@ -523,7 +547,7 @@ public partial class SpearCanvasControl : UserControl
             _isSpaceHeld = false;
             if (!_isPanning)
             {
-                Cursor = Cursors.Cross;
+                Cursor = ActiveTool is PanTool ? Cursors.Hand : Cursors.Cross;
             }
         }
     }
@@ -812,7 +836,7 @@ public partial class SpearCanvasControl : UserControl
     private void StopPanning()
     {
         _isPanning = false;
-        Cursor = _isSpaceHeld ? Cursors.Hand : Cursors.Cross;
+        Cursor = (_isSpaceHeld || ActiveTool is PanTool) ? Cursors.Hand : Cursors.Cross;
         if (IsMouseCaptured)
         {
             ReleaseMouseCapture();

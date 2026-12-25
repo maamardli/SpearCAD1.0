@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         _viewModel.PromptOpenFile = ShowOpenFileDialog;
         _viewModel.PromptSaveFile = ShowSaveFileDialog;
         _viewModel.PromptExportOptions = ShowExportOptionsDialog;
+        _viewModel.PromptPdfExportOptions = ShowPdfExportDialog;
         _viewModel.PromptExportFile = ShowExportFileDialog;
         _viewModel.PromptTextInput = ShowTextInputDialog;
         _viewModel.PromptLayerProperties = ShowLayerPropertiesDialog;
@@ -34,6 +35,8 @@ public partial class MainWindow : Window
         _viewModel.MeasureTextWorldWidth = CanvasViewport.MeasureWorldWidth;
         _viewModel.RequestCloseWindow = Close;
         _viewModel.ZoomExtentsRequested += (_, _) => CanvasViewport.ZoomExtents();
+        _viewModel.ZoomInRequested += (_, _) => CanvasViewport.ZoomIn();
+        _viewModel.ZoomOutRequested += (_, _) => CanvasViewport.ZoomOut();
         _viewModel.ResetViewRequested += (_, _) => CanvasViewport.ResetView();
         Closed += (_, _) => CanvasViewport.DisposeRenderer();
 
@@ -80,6 +83,12 @@ public partial class MainWindow : Window
     private ExportOptions? ShowExportOptionsDialog(bool isSvg)
     {
         var dialog = new ExportOptionsDialog(_viewModel.Loc, isSvg) { Owner = this };
+        return dialog.ShowDialog() == true ? dialog.ResultOptions : null;
+    }
+
+    private PdfExportOptions? ShowPdfExportDialog(string defaultDrawingTitle)
+    {
+        var dialog = new PdfExportDialog(_viewModel.Loc, defaultDrawingTitle) { Owner = this };
         return dialog.ShowDialog() == true ? dialog.ResultOptions : null;
     }
 
@@ -241,6 +250,33 @@ public partial class MainWindow : Window
     private void OnWindowPreviewKeyUp(object sender, KeyEventArgs e)
     {
         CanvasViewport.HandleViewportKeyUp(e.Key);
+    }
+
+    private void OnCommandLinePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Enter:
+                _viewModel.ExecuteCommandLineCommand.Execute(null);
+                CanvasViewport.Focus();
+                e.Handled = true;
+                break;
+
+            case Key.Escape:
+                _viewModel.CommandInputText = string.Empty;
+                CanvasViewport.Focus();
+                e.Handled = true;
+                break;
+
+            case Key.Up:
+                if (_viewModel.LastSubmittedCommand is string last)
+                {
+                    _viewModel.CommandInputText = last;
+                    CommandLineBox.CaretIndex = last.Length;
+                    e.Handled = true;
+                }
+                break;
+        }
     }
 
     private void OnWindowPreviewTextInput(object sender, TextCompositionEventArgs e)

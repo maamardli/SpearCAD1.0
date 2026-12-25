@@ -1,0 +1,186 @@
+<Window x:Class="SpearCAD.App.Dialogs.PdfExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Loc[Dialog_Pdf_Title]}"
+        Width="440"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgPanelBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FlowDirection="{Binding Loc.CurrentFlowDirection}">
+    <StackPanel Margin="16">
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="{Binding Loc[Dialog_Pdf_PaperSize]}"
+                           FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,0,4" />
+                <ComboBox x:Name="PaperSizeCombo" SelectedIndex="0" Padding="6,4" FontSize="12">
+                    <ComboBoxItem Content="A4 (297×210 mm)" Tag="A4" />
+                    <ComboBoxItem Content="A3 (420×297 mm)" Tag="A3" />
+                </ComboBox>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="{Binding Loc[Dialog_Pdf_Orientation]}"
+                           FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,0,4" />
+                <ComboBox x:Name="OrientationCombo" SelectedIndex="0" Padding="6,4" FontSize="12">
+                    <ComboBoxItem Content="{Binding Loc[Dialog_Pdf_Landscape]}" Tag="Landscape" />
+                    <ComboBoxItem Content="{Binding Loc[Dialog_Pdf_Portrait]}" Tag="Portrait" />
+                </ComboBox>
+            </StackPanel>
+
+            <StackPanel Grid.Column="4">
+                <TextBlock Text="{Binding Loc[Dialog_Pdf_Scale]}"
+                           FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,0,4" />
+                <ComboBox x:Name="ScaleCombo" SelectedIndex="2" Padding="6,4" FontSize="12" FlowDirection="LeftToRight">
+                    <ComboBoxItem Content="{Binding Loc[Dialog_Pdf_FitToPage]}" Tag="FitToPage" />
+                    <ComboBoxItem Content="1:50" Tag="Scale1To50" />
+                    <ComboBoxItem Content="1:100" Tag="Scale1To100" />
+                    <ComboBoxItem Content="1:200" Tag="Scale1To200" />
+                </ComboBox>
+            </StackPanel>
+        </Grid>
+
+        <CheckBox x:Name="IncludeGridBox"
+                  Style="{StaticResource DarkCheckBoxStyle}"
+                  Content="{Binding Loc[Dialog_Export_IncludeGrid]}"
+                  IsChecked="False"
+                  Margin="0,0,0,8" />
+
+        <CheckBox x:Name="IncludeTitleBlockBox"
+                  Style="{StaticResource DarkCheckBoxStyle}"
+                  Content="{Binding Loc[Dialog_Pdf_IncludeTitleBlock]}"
+                  IsChecked="True"
+                  Margin="0,0,0,12" />
+
+        <Border Background="{StaticResource BgCardBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="5"
+                Padding="12"
+                Margin="0,0,0,16"
+                IsEnabled="{Binding IsChecked, ElementName=IncludeTitleBlockBox}">
+            <StackPanel>
+                <TextBlock Text="{Binding Loc[Dialog_Pdf_DrawingTitle]}"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextSecondaryBrush}"
+                           Margin="0,0,0,3" />
+                <TextBox x:Name="DrawingTitleBox"
+                         FontSize="12.5"
+                         Padding="7,4"
+                         Background="{StaticResource BgPanelBrush}"
+                         Foreground="{StaticResource TextPrimaryBrush}"
+                         BorderBrush="{StaticResource BorderSubtleBrush}"
+                         BorderThickness="1"
+                         CaretBrush="{StaticResource AccentBlueBrush}"
+                         Margin="0,0,0,8" />
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{Binding Loc[Dialog_Pdf_School]}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,3" />
+                        <TextBox x:Name="SchoolBox"
+                                 FontSize="12.5"
+                                 Padding="7,4"
+                                 Background="{StaticResource BgPanelBrush}"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 CaretBrush="{StaticResource AccentBlueBrush}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{Binding Loc[Dialog_Pdf_Class]}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,3" />
+                        <TextBox x:Name="ClassBox"
+                                 FontSize="12.5"
+                                 Padding="7,4"
+                                 Background="{StaticResource BgPanelBrush}"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 CaretBrush="{StaticResource AccentBlueBrush}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{Binding Loc[Dialog_Pdf_Student]}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,3" />
+                        <TextBox x:Name="StudentBox"
+                                 FontSize="12.5"
+                                 Padding="7,4"
+                                 Background="{StaticResource BgPanelBrush}"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 CaretBrush="{StaticResource AccentBlueBrush}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{Binding Loc[Dialog_Pdf_Date]}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   Margin="0,0,0,3" />
+                        <TextBox x:Name="DateBox"
+                                 FlowDirection="LeftToRight"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 Padding="7,4"
+                                 Background="{StaticResource BgPanelBrush}"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 CaretBrush="{StaticResource AccentBlueBrush}" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Style="{StaticResource ToolbarButtonStyle}"
+                    Content="{Binding Loc[Dialog_Cancel]}"
+                    IsCancel="True"
+                    MinWidth="82"
+                    Margin="0,0,8,0" />
+            <Button Style="{StaticResource ToolbarButtonStyle}"
+                    Content="{Binding Loc[Dialog_Export_ExportBtn]}"
+                    IsDefault="True"
+                    MinWidth="96"
+                    BorderBrush="{StaticResource AccentBlueBrush}"
+                    Click="OnExportClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>

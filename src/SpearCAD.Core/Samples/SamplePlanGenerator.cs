@@ -1,6 +1,7 @@
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Layers;
 
 namespace SpearCAD.Core.Samples;
 
@@ -160,6 +161,305 @@ public static class SamplePlanGenerator
 
         // Plan Header
         AddLabel(doc, new Point2D(0.20, 9.25), "شقة F2 — Appartement F2 — Small Apartment (6.00 × 8.00 m)", 0.22);
+    }
+
+    /// <summary>
+    /// Creates the exact 8.10 × 8.60 m (axis-to-axis) / 8.40 × 8.90 m (exterior) Algerian 1AS
+    /// Civil Engineering practical exercise ("Logement") with AXES, Poteaux (grouped solid hatches),
+    /// Murs (0.30 m double exterior walls + 0.15/0.10 m partitions), Menuiserie (grouped doors + windows),
+    /// and clean chained Cotation dimensions.
+    /// </summary>
+    public static CadDocument Create1ASLogementPlan()
+    {
+        var doc = new CadDocument
+        {
+            FormatVersion = 1,
+            Units = "m",
+            ActiveLayerName = "Murs",
+            Layers =
+            [
+                new CadLayer(CadLayer.DefaultLayerName, CadColor.White, 0.25, LineType.Continuous, isAdaptiveColor: true),
+                new CadLayer("AXES", CadColor.FromRgb(239, 68, 68), 0.15, LineType.Center),
+                new CadLayer("Poteaux", CadColor.White, 0.35, LineType.Continuous, isAdaptiveColor: true),
+                new CadLayer("Murs", CadColor.CyanBlue, 0.35, LineType.Continuous),
+                new CadLayer("Menuiserie", CadColor.Amber, 0.20, LineType.Continuous),
+                new CadLayer("Cotation", CadColor.Green, 0.15, LineType.Continuous),
+                new CadLayer("Texte", CadColor.Magenta, 0.18, LineType.Continuous)
+            ]
+        };
+
+        double[] vAxes = [0.00, 3.90, 8.10];
+        double[] hAxes = [0.00, 4.00, 8.60];
+        string[] vLabels = ["1", "2", "3"];
+        string[] hLabels = ["A", "B", "C"];
+
+        // Layer AXES: Center lines + centered axis bubbles
+        for (int i = 0; i < vAxes.Length; i++)
+        {
+            double x = vAxes[i];
+            doc.AddEntity(new LineEntity(new Point2D(x, -1.10), new Point2D(x, 9.70)) { LayerName = "AXES" });
+            doc.AddEntity(new CircleEntity(new Point2D(x, 10.00), 0.30) { LayerName = "AXES" });
+            doc.AddEntity(new TextEntity(new Point2D(x, 10.00), vLabels[i], 0.28, 0.0, TextAlignment.Center) { LayerName = "AXES" });
+        }
+
+        for (int j = 0; j < hAxes.Length; j++)
+        {
+            double y = hAxes[j];
+            doc.AddEntity(new LineEntity(new Point2D(-1.10, y), new Point2D(9.20, y)) { LayerName = "AXES" });
+            doc.AddEntity(new CircleEntity(new Point2D(-1.40, y), 0.30) { LayerName = "AXES" });
+            doc.AddEntity(new TextEntity(new Point2D(-1.40, y), hLabels[j], 0.28, 0.0, TextAlignment.Center) { LayerName = "AXES" });
+        }
+
+        // Layer Poteaux: 9 grouped 0.30 × 0.30 m columns with solid adaptive hatches
+        foreach (double x in vAxes)
+        {
+            foreach (double y in hAxes)
+            {
+                Guid colGroup = Guid.NewGuid();
+                var colRect = new RectangleEntity(new Point2D(x - 0.15, y - 0.15), 0.30, 0.30)
+                {
+                    LayerName = "Poteaux",
+                    GroupId = colGroup
+                };
+                HatchEntity colHatch = HatchEntity.FromRectangle(colRect, HatchPattern.Solid);
+                colHatch.LayerName = "Poteaux";
+                colHatch.GroupId = colGroup;
+
+                doc.AddEntity(colRect);
+                doc.AddEntity(colHatch);
+            }
+        }
+
+        // Layer Murs: 0.30 m double exterior walls (0.15 m outer leaf + 0.05 m cavity + 0.10 m inner leaf)
+        // South exterior facade (y = -0.15..+0.15): Salon 2.20 m [0.85, 3.05], Chambre 1 1.40 m [5.30, 6.70]
+        AddHorizontalDoubleWall(doc, 0.15, 0.85, -0.15, 0.15, capStart: false, capEnd: true);
+        AddHorizontalDoubleWall(doc, 3.05, 3.75, -0.15, 0.15, capStart: true, capEnd: false);
+        AddHorizontalDoubleWall(doc, 4.05, 5.30, -0.15, 0.15, capStart: false, capEnd: true);
+        AddHorizontalDoubleWall(doc, 6.70, 7.95, -0.15, 0.15, capStart: true, capEnd: false);
+
+        // North exterior facade (y = 8.45..8.75): Cuisine 1.20 m [1.35, 2.55], Chambre 2 1.40 m [5.30, 6.70]
+        AddHorizontalDoubleWall(doc, 0.15, 1.35, 8.75, 8.45, capStart: false, capEnd: true);
+        AddHorizontalDoubleWall(doc, 2.55, 3.75, 8.75, 8.45, capStart: true, capEnd: false);
+        AddHorizontalDoubleWall(doc, 4.05, 5.30, 8.75, 8.45, capStart: false, capEnd: true);
+        AddHorizontalDoubleWall(doc, 6.70, 7.95, 8.75, 8.45, capStart: true, capEnd: false);
+
+        // West exterior facade (x = -0.15..+0.15): Main Entrance 0.90 m door [4.35, 5.25]
+        AddVerticalDoubleWall(doc, 0.15, 3.85, -0.15, 0.15, capStart: false, capEnd: false);
+        AddVerticalDoubleWall(doc, 4.15, 4.35, -0.15, 0.15, capStart: false, capEnd: true);
+        AddVerticalDoubleWall(doc, 5.25, 8.45, -0.15, 0.15, capStart: true, capEnd: false);
+
+        // East exterior facade (x = 7.95..8.25): Hall/Service 1.20 m window [4.80, 6.00]
+        AddVerticalDoubleWall(doc, 0.15, 3.85, 8.25, 7.95, capStart: false, capEnd: false);
+        AddVerticalDoubleWall(doc, 4.15, 4.80, 8.25, 7.95, capStart: false, capEnd: true);
+        AddVerticalDoubleWall(doc, 6.00, 8.45, 8.25, 7.95, capStart: true, capEnd: false);
+
+        // Interior 0.15 m vertical spine along axis 2 (x = 3.825..3.975) with two 0.80 m door openings
+        AddPartitionVertical(doc, 3.825, 3.975, 0.15, 2.80, capStart: false, capEnd: true);
+        AddPartitionVertical(doc, 3.825, 3.975, 3.60, 3.85, capStart: true, capEnd: false);
+        AddPartitionVertical(doc, 3.825, 3.975, 4.15, 4.40, capStart: false, capEnd: true);
+        AddPartitionVertical(doc, 3.825, 3.975, 5.20, 8.45, capStart: true, capEnd: false);
+
+        // Interior 0.10 m horizontal partition along axis B (y = 3.95..4.05) with Salon 0.90 m door [2.65, 3.55]
+        AddPartitionHorizontal(doc, 3.95, 4.05, 0.15, 2.65, capStart: false, capEnd: true);
+        AddPartitionHorizontal(doc, 3.95, 4.05, 3.55, 3.75, capStart: true, capEnd: false);
+        AddPartitionHorizontal(doc, 3.95, 4.05, 4.05, 7.95, capStart: false, capEnd: false);
+
+        // Interior 0.10 m kitchen/hall partition (y = 5.95..6.05) with Kitchen 0.80 m door [1.55, 2.35]
+        AddPartitionHorizontal(doc, 5.95, 6.05, 0.15, 1.55, capStart: false, capEnd: true);
+        AddPartitionHorizontal(doc, 5.95, 6.05, 2.35, 3.825, capStart: true, capEnd: false);
+
+        // Layer Menuiserie: Grouped doors (leaf + 90° swing arc)
+        const double q = Math.PI * 0.5;
+        AddGroupedDoor(doc, new Point2D(0.15, 4.35), new Point2D(1.05, 4.35), 0.90, 0.0, q, "Menuiserie");        // Main entrance
+        AddGroupedDoor(doc, new Point2D(2.65, 3.95), new Point2D(2.65, 3.05), 0.90, Math.PI * 1.5, q, "Menuiserie"); // Salon
+        AddGroupedDoor(doc, new Point2D(3.975, 2.80), new Point2D(4.775, 2.80), 0.80, 0.0, q, "Menuiserie");      // Chambre 1
+        AddGroupedDoor(doc, new Point2D(3.975, 5.20), new Point2D(4.775, 5.20), 0.80, 0.0, -q, "Menuiserie");     // Chambre 2
+        AddGroupedDoor(doc, new Point2D(1.55, 6.05), new Point2D(1.55, 6.85), 0.80, q, -q, "Menuiserie");         // Cuisine
+
+        // Layer Menuiserie: Double-glazed windows (2.20 m, 1.40 m, 1.20 m)
+        AddMenuiserieHorizontalWindow(doc, 0.85, 3.05, -0.15, 0.15); // Salon 2.20 m
+        AddMenuiserieHorizontalWindow(doc, 5.30, 6.70, -0.15, 0.15); // Chambre 1 1.40 m
+        AddMenuiserieHorizontalWindow(doc, 1.35, 2.55, 8.45, 8.75);  // Cuisine 1.20 m
+        AddMenuiserieHorizontalWindow(doc, 5.30, 6.70, 8.45, 8.75);  // Chambre 2 1.40 m
+        AddMenuiserieVerticalWindow(doc, 4.80, 6.00, 7.95, 8.25);    // East 1.20 m
+
+        // Layer Cotation: Clean architectural chained dimensions (ShowUnitSuffix = false)
+        AddCleanDim(doc, new Point2D(0.00, -0.15), new Point2D(3.90, -0.15), new Point2D(1.95, -1.55), DimensionMode.Horizontal, "Cotation");
+        AddCleanDim(doc, new Point2D(3.90, -0.15), new Point2D(8.10, -0.15), new Point2D(6.00, -1.55), DimensionMode.Horizontal, "Cotation");
+        AddCleanDim(doc, new Point2D(-0.15, -0.15), new Point2D(8.25, -0.15), new Point2D(4.05, -2.25), DimensionMode.Horizontal, "Cotation");
+
+        AddCleanDim(doc, new Point2D(8.25, 0.00), new Point2D(8.25, 4.00), new Point2D(9.55, 2.00), DimensionMode.Vertical, "Cotation");
+        AddCleanDim(doc, new Point2D(8.25, 4.00), new Point2D(8.25, 8.60), new Point2D(9.55, 6.30), DimensionMode.Vertical, "Cotation");
+        AddCleanDim(doc, new Point2D(8.25, -0.15), new Point2D(8.25, 8.75), new Point2D(10.25, 4.30), DimensionMode.Vertical, "Cotation");
+
+        // Layer Texte: Centered room labels
+        doc.AddEntity(new TextEntity(new Point2D(1.95, 2.05), "قاعة الاستقبال", 0.28, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+        doc.AddEntity(new TextEntity(new Point2D(1.95, 1.65), "Salon", 0.20, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+
+        doc.AddEntity(new TextEntity(new Point2D(6.05, 2.05), "غرفة 1", 0.28, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+        doc.AddEntity(new TextEntity(new Point2D(6.05, 1.65), "Chambre 1", 0.20, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+
+        doc.AddEntity(new TextEntity(new Point2D(6.05, 6.50), "غرفة 2", 0.28, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+        doc.AddEntity(new TextEntity(new Point2D(6.05, 6.10), "Chambre 2", 0.20, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+
+        doc.AddEntity(new TextEntity(new Point2D(1.95, 7.45), "المطبخ", 0.26, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+        doc.AddEntity(new TextEntity(new Point2D(1.95, 7.05), "Cuisine", 0.18, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+
+        doc.AddEntity(new TextEntity(new Point2D(2.05, 5.15), "البهو", 0.26, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+        doc.AddEntity(new TextEntity(new Point2D(2.05, 4.78), "Hall", 0.18, 0.0, TextAlignment.Center) { LayerName = "Texte" });
+
+        return doc;
+    }
+
+    private static void AddHorizontalDoubleWall(
+        CadDocument doc,
+        double x1,
+        double x2,
+        double yOuter,
+        double yInner,
+        bool capStart,
+        bool capEnd)
+    {
+        double dir = yInner >= yOuter ? 1.0 : -1.0;
+        double yCavityOuter = yOuter + dir * 0.15;
+        double yCavityInner = yOuter + dir * 0.20;
+
+        doc.AddEntity(new LineEntity(new Point2D(x1, yOuter), new Point2D(x2, yOuter)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, yCavityOuter), new Point2D(x2, yCavityOuter)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, yCavityInner), new Point2D(x2, yCavityInner)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, yInner), new Point2D(x2, yInner)) { LayerName = "Murs" });
+
+        if (capStart)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x1, yOuter), new Point2D(x1, yInner)) { LayerName = "Murs" });
+        }
+
+        if (capEnd)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x2, yOuter), new Point2D(x2, yInner)) { LayerName = "Murs" });
+        }
+    }
+
+    private static void AddVerticalDoubleWall(
+        CadDocument doc,
+        double y1,
+        double y2,
+        double xOuter,
+        double xInner,
+        bool capStart,
+        bool capEnd)
+    {
+        double dir = xInner >= xOuter ? 1.0 : -1.0;
+        double xCavityOuter = xOuter + dir * 0.15;
+        double xCavityInner = xOuter + dir * 0.20;
+
+        doc.AddEntity(new LineEntity(new Point2D(xOuter, y1), new Point2D(xOuter, y2)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(xCavityOuter, y1), new Point2D(xCavityOuter, y2)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(xCavityInner, y1), new Point2D(xCavityInner, y2)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(xInner, y1), new Point2D(xInner, y2)) { LayerName = "Murs" });
+
+        if (capStart)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(xOuter, y1), new Point2D(xInner, y1)) { LayerName = "Murs" });
+        }
+
+        if (capEnd)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(xOuter, y2), new Point2D(xInner, y2)) { LayerName = "Murs" });
+        }
+    }
+
+    private static void AddPartitionVertical(
+        CadDocument doc,
+        double x1,
+        double x2,
+        double y1,
+        double y2,
+        bool capStart,
+        bool capEnd)
+    {
+        doc.AddEntity(new LineEntity(new Point2D(x1, y1), new Point2D(x1, y2)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(x2, y1), new Point2D(x2, y2)) { LayerName = "Murs" });
+        if (capStart)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x1, y1), new Point2D(x2, y1)) { LayerName = "Murs" });
+        }
+
+        if (capEnd)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x1, y2), new Point2D(x2, y2)) { LayerName = "Murs" });
+        }
+    }
+
+    private static void AddPartitionHorizontal(
+        CadDocument doc,
+        double y1,
+        double y2,
+        double x1,
+        double x2,
+        bool capStart,
+        bool capEnd)
+    {
+        doc.AddEntity(new LineEntity(new Point2D(x1, y1), new Point2D(x2, y1)) { LayerName = "Murs" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, y2), new Point2D(x2, y2)) { LayerName = "Murs" });
+        if (capStart)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x1, y1), new Point2D(x1, y2)) { LayerName = "Murs" });
+        }
+
+        if (capEnd)
+        {
+            doc.AddEntity(new LineEntity(new Point2D(x2, y1), new Point2D(x2, y2)) { LayerName = "Murs" });
+        }
+    }
+
+    private static void AddGroupedDoor(
+        CadDocument doc,
+        Point2D hinge,
+        Point2D leafTip,
+        double radius,
+        double startAngle,
+        double sweepAngle,
+        string layerName)
+    {
+        Guid doorGroup = Guid.NewGuid();
+        doc.AddEntity(new LineEntity(hinge, leafTip) { LayerName = layerName, GroupId = doorGroup });
+        doc.AddEntity(new ArcEntity(hinge, radius, startAngle, sweepAngle) { LayerName = layerName, GroupId = doorGroup });
+    }
+
+    private static void AddMenuiserieHorizontalWindow(CadDocument doc, double x1, double x2, double yMin, double yMax)
+    {
+        double mid1 = yMin + (yMax - yMin) * 0.35;
+        double mid2 = yMin + (yMax - yMin) * 0.65;
+        doc.AddEntity(new LineEntity(new Point2D(x1, yMin), new Point2D(x2, yMin)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, yMax), new Point2D(x2, yMax)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, mid1), new Point2D(x2, mid1)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(x1, mid2), new Point2D(x2, mid2)) { LayerName = "Menuiserie" });
+    }
+
+    private static void AddMenuiserieVerticalWindow(CadDocument doc, double y1, double y2, double xMin, double xMax)
+    {
+        double mid1 = xMin + (xMax - xMin) * 0.35;
+        double mid2 = xMin + (xMax - xMin) * 0.65;
+        doc.AddEntity(new LineEntity(new Point2D(xMin, y1), new Point2D(xMin, y2)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(xMax, y1), new Point2D(xMax, y2)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(mid1, y1), new Point2D(mid1, y2)) { LayerName = "Menuiserie" });
+        doc.AddEntity(new LineEntity(new Point2D(mid2, y1), new Point2D(mid2, y2)) { LayerName = "Menuiserie" });
+    }
+
+    private static void AddCleanDim(
+        CadDocument doc,
+        Point2D p1,
+        Point2D p2,
+        Point2D dimLinePoint,
+        DimensionMode mode,
+        string layerName)
+    {
+        doc.AddEntity(new DimensionEntity(p1, p2, dimLinePoint, mode)
+        {
+            LayerName = layerName,
+            ShowUnitSuffix = false
+        });
     }
 
     private static void AddWallLine(CadDocument doc, double x1, double y1, double x2, double y2)

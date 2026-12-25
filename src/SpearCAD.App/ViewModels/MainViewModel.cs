@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SpearCAD.App.Commands;
 using SpearCAD.App.Dialogs;
 using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
@@ -38,7 +39,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HatchTool _hatchTool;
     private readonly ArcTool _arcTool;
     private bool _showingLockedWarning;
-    private bool _isSampleDocument;
+    private string? _sampleTitleKey;
     private string? _statusBannerMessage;
 
     [ObservableProperty]
@@ -77,6 +78,24 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLightCanvas;
 
+    [ObservableProperty]
+    private bool _isCommandBarVisible = true;
+
+    [ObservableProperty]
+    private bool _isCommandHistoryExpanded;
+
+    [ObservableProperty]
+    private string _commandInputText = string.Empty;
+
+    [ObservableProperty]
+    private string _commandHistoryLine1 = string.Empty;
+
+    [ObservableProperty]
+    private string _commandHistoryLine2 = string.Empty;
+
+    public string? LastSubmittedCommand { get; private set; }
+    public string CommandHistoryToggleGlyph => IsCommandHistoryExpanded ? "▼" : "▲";
+
     public CommandHistoryManager History { get; } = new();
     public LocalizationService Loc { get; } = new();
     public ObservableCollection<LayerItemViewModel> Layers { get; } = [];
@@ -84,6 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Func<string?>? PromptOpenFile { get; set; }
     public Func<string, string?>? PromptSaveFile { get; set; }
     public Func<bool, ExportOptions?>? PromptExportOptions { get; set; }
+    public Func<string, PdfExportOptions?>? PromptPdfExportOptions { get; set; }
     public Func<string, string, string, string?>? PromptExportFile { get; set; }
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
     public Func<CadLayer?, IReadOnlyCollection<string>, LayerDialogResult?>? PromptLayerProperties { get; set; }
@@ -92,6 +112,8 @@ public sealed partial class MainViewModel : ObservableObject
     public Action<string, string>? ShowErrorMessage { get; set; }
     public Action? RequestCloseWindow { get; set; }
     public event EventHandler? ZoomExtentsRequested;
+    public event EventHandler? ZoomInRequested;
+    public event EventHandler? ZoomOutRequested;
     public event EventHandler? ResetViewRequested;
 
     public MainViewModel()
@@ -135,6 +157,7 @@ public sealed partial class MainViewModel : ObservableObject
         _tools = new Dictionary<string, IDrawingTool>(StringComparer.OrdinalIgnoreCase)
         {
             ["Select"] = new SelectTool(),
+            ["Pan"] = new PanTool(),
             ["Line"] = new LineTool(),
             ["Rectangle"] = new RectangleTool(),
             ["Polyline"] = new PolylineTool(),
@@ -165,8 +188,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             string fileName = !string.IsNullOrWhiteSpace(CurrentFilePath)
                 ? Path.GetFileName(CurrentFilePath)
-                : _isSampleDocument
-                    ? Loc["File_SampleF2Title"]
+                : !string.IsNullOrWhiteSpace(_sampleTitleKey)
+                    ? Loc[_sampleTitleKey]
                     : Loc["File_Untitled"];
             return $"{Loc["App_Title"]} — {fileName}";
         }
@@ -388,6 +411,7 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     public bool IsSelectTool => ActiveToolId == "Select";
+    public bool IsPanTool => ActiveToolId == "Pan";
     public bool IsLineTool => ActiveToolId == "Line";
     public bool IsRectangleTool => ActiveToolId == "Rectangle";
     public bool IsPolylineTool => ActiveToolId == "Polyline";
@@ -516,6 +540,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(CanvasThemeToggleLabel));
         BumpRenderVersion();
+    }
+
+    partial void OnIsCommandHistoryExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CommandHistoryToggleGlyph));
     }
 
     public void UpdateSelection(IReadOnlyList<CadEntity> entities)
@@ -898,14 +927,159 @@ public sealed partial class MainViewModel : ObservableObject
     private void ZoomExtents() => ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
+    private void ZoomIn() => ZoomInRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void ZoomOut() => ZoomOutRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
     private void ResetView() => ResetViewRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void ToggleCommandHistory() => IsCommandHistoryExpanded = !IsCommandHistoryExpanded;
+
+    [RelayCommand]
+    private void ExecuteCommandLine() => ExecuteCommandText(CommandInputText);
+
+    public bool ExecuteCommandText(string? rawInput)
+    {
+        string trimmed = rawInput?.Trim() ?? string.Empty;
+        CommandInputText = string.Empty;
+
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        LastSubmittedCommand = trimmed;
+
+        if (!CommandParser.TryParse(trimmed, out ParsedCommand? parsed) || parsed is null)
+        {
+            string unknownMsg = Loc.Format("Cmd_Unknown", trimmed);
+            AppendCommandHistory($"> {trimmed} — {unknownMsg}");
+            _statusBannerMessage = unknownMsg;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            return false;
+        }
+
+        bool succeeded = true;
+        string summary;
+
+        switch (parsed.Kind)
+        {
+            case ParsedCommandKind.SelectTool when parsed.ToolId is not null:
+                SelectTool(parsed.ToolId);
+                summary = ActiveToolPrompt;
+                break;
+
+            case ParsedCommandKind.ZoomExtents:
+                ZoomExtents();
+                summary = Loc.Format("Cmd_Executed", Loc["Action_ZoomExtents"]);
+                break;
+
+            case ParsedCommandKind.ZoomIn:
+                ZoomIn();
+                summary = Loc.Format("Cmd_Executed", Loc["Action_ZoomIn"]);
+                break;
+
+            case ParsedCommandKind.ZoomOut:
+                ZoomOut();
+                summary = Loc.Format("Cmd_Executed", Loc["Action_ZoomOut"]);
+                break;
+
+            case ParsedCommandKind.Undo:
+                if (UndoCommand.CanExecute(null))
+                {
+                    UndoCommand.Execute(null);
+                    summary = Loc.Format("Cmd_Executed", Loc["Action_Undo"]);
+                }
+                else
+                {
+                    succeeded = false;
+                    summary = Loc.Format("Cmd_CannotExecute", Loc["Action_Undo"]);
+                }
+                break;
+
+            case ParsedCommandKind.Redo:
+                if (RedoCommand.CanExecute(null))
+                {
+                    RedoCommand.Execute(null);
+                    summary = Loc.Format("Cmd_Executed", Loc["Action_Redo"]);
+                }
+                else
+                {
+                    succeeded = false;
+                    summary = Loc.Format("Cmd_CannotExecute", Loc["Action_Redo"]);
+                }
+                break;
+
+            case ParsedCommandKind.Delete:
+                if (HasSelectedEntity)
+                {
+                    DeleteSelectedCommand.Execute(null);
+                    summary = Loc.Format("Cmd_Executed", Loc["Action_Delete"]);
+                }
+                else
+                {
+                    succeeded = false;
+                    summary = Loc.Format("Cmd_CannotExecute", Loc["Action_Delete"]);
+                }
+                break;
+
+            case ParsedCommandKind.Group:
+                if (GroupSelectedCommand.CanExecute(null))
+                {
+                    GroupSelectedCommand.Execute(null);
+                    summary = Loc.Format("Cmd_Executed", Loc["Action_Group"]);
+                }
+                else
+                {
+                    succeeded = false;
+                    summary = Loc.Format("Cmd_CannotExecute", Loc["Action_Group"]);
+                }
+                break;
+
+            case ParsedCommandKind.Ungroup:
+                if (UngroupSelectedCommand.CanExecute(null))
+                {
+                    UngroupSelectedCommand.Execute(null);
+                    summary = Loc.Format("Cmd_Executed", Loc["Action_Ungroup"]);
+                }
+                else
+                {
+                    succeeded = false;
+                    summary = Loc.Format("Cmd_CannotExecute", Loc["Action_Ungroup"]);
+                }
+                break;
+
+            default:
+                succeeded = false;
+                summary = Loc.Format("Cmd_Unknown", trimmed);
+                break;
+        }
+
+        AppendCommandHistory($"> {trimmed} → {summary}");
+        if (!succeeded)
+        {
+            _statusBannerMessage = summary;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        }
+
+        return succeeded;
+    }
+
+    private void AppendCommandHistory(string entry)
+    {
+        CommandHistoryLine1 = CommandHistoryLine2;
+        CommandHistoryLine2 = entry;
+    }
 
     [RelayCommand]
     private void NewDocument()
     {
         CancelCurrentTool();
         History.Clear();
-        _isSampleDocument = false;
+        _sampleTitleKey = null;
         _statusBannerMessage = null;
         Document = CadDocument.CreateDefault();
         CurrentFilePath = null;
@@ -919,10 +1093,24 @@ public sealed partial class MainViewModel : ObservableObject
     {
         CancelCurrentTool();
         History.Clear();
-        _isSampleDocument = true;
+        _sampleTitleKey = "File_SampleF2Title";
         _statusBannerMessage = null;
         CurrentFilePath = null;
         Document = SamplePlanGenerator.CreateSmallApartmentF2();
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void OpenSample1ASLogement()
+    {
+        CancelCurrentTool();
+        History.Clear();
+        _sampleTitleKey = "File_Sample1ASTitle";
+        _statusBannerMessage = null;
+        CurrentFilePath = null;
+        Document = SamplePlanGenerator.Create1ASLogementPlan();
         OnPropertyChanged(nameof(WindowTitle));
         OnPropertyChanged(nameof(ActiveToolPrompt));
         ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
@@ -942,7 +1130,7 @@ public sealed partial class MainViewModel : ObservableObject
             CadDocument loaded = SpearCadSerializer.LoadFromFile(path);
             CancelCurrentTool();
             History.Clear();
-            _isSampleDocument = false;
+            _sampleTitleKey = null;
             _statusBannerMessage = null;
             Document = loaded;
             CurrentFilePath = path;
@@ -981,9 +1169,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string suggested = !string.IsNullOrWhiteSpace(CurrentFilePath)
             ? Path.GetFileName(CurrentFilePath)
-            : _isSampleDocument
-                ? "Apartment_F2.spearcad"
-                : Loc["File_Untitled"];
+            : _sampleTitleKey == "File_Sample1ASTitle"
+                ? "Logement_1AS.spearcad"
+                : _sampleTitleKey == "File_SampleF2Title"
+                    ? "Apartment_F2.spearcad"
+                    : Loc["File_Untitled"];
 
         string? path = PromptSaveFile?.Invoke(suggested);
         if (string.IsNullOrWhiteSpace(path))
@@ -994,7 +1184,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             SpearCadSerializer.SaveToFile(Document, path);
-            _isSampleDocument = false;
+            _sampleTitleKey = null;
             _statusBannerMessage = null;
             CurrentFilePath = path;
             OnPropertyChanged(nameof(ActiveToolPrompt));
@@ -1012,6 +1202,49 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void ExportSvg() =>
         ExportDocument(isSvg: true, "File_SvgFilter", ".svg", CadExportService.ExportToSvg);
+
+    [RelayCommand]
+    private void ExportPdf()
+    {
+        string defaultTitle = _sampleTitleKey == "File_Sample1ASTitle"
+            ? Loc["Pdf_DefaultDrawingTitle"]
+            : !string.IsNullOrWhiteSpace(CurrentFilePath)
+                ? Path.GetFileNameWithoutExtension(CurrentFilePath)
+                : Loc["Pdf_DefaultDrawingTitle"];
+
+        PdfExportOptions options;
+        if (PromptPdfExportOptions is not null)
+        {
+            PdfExportOptions? prompted = PromptPdfExportOptions(defaultTitle);
+            if (prompted is null)
+            {
+                return;
+            }
+
+            options = prompted;
+        }
+        else
+        {
+            options = new PdfExportOptions(DrawingTitle: defaultTitle);
+        }
+
+        string? path = PromptExportFile?.Invoke(Loc["File_PdfFilter"], ".pdf", SuggestExportBaseName() + ".pdf");
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            CadExportService.ExportToPdf(Document, path, options);
+            _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_ExportFailed", ex);
+        }
+    }
 
     private void ExportDocument(
         bool isSvg,
@@ -1071,7 +1304,12 @@ public sealed partial class MainViewModel : ObservableObject
             return Path.GetFileNameWithoutExtension(CurrentFilePath);
         }
 
-        return _isSampleDocument ? "Apartment_F2" : "SpearCAD_Drawing";
+        return _sampleTitleKey switch
+        {
+            "File_Sample1ASTitle" => "Logement_1AS",
+            "File_SampleF2Title" => "Apartment_F2",
+            _ => "SpearCAD_Drawing"
+        };
     }
 
     [RelayCommand]
@@ -1157,6 +1395,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void NotifyToolFlags()
     {
         OnPropertyChanged(nameof(IsSelectTool));
+        OnPropertyChanged(nameof(IsPanTool));
         OnPropertyChanged(nameof(IsLineTool));
         OnPropertyChanged(nameof(IsRectangleTool));
         OnPropertyChanged(nameof(IsPolylineTool));

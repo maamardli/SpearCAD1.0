@@ -1,0 +1,43 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- 16×16 stroke-based vector icons (rendered with Stretch="Uniform" and Foreground stroke) -->
+
+    <!-- File & History -->
+    <Geometry x:Key="Icon_New">M 4,2 L 10,2 L 13,5 L 13,14 L 4,14 Z M 10,2 L 10,5 L 13,5</Geometry>
+    <Geometry x:Key="Icon_Open">M 2,4 L 6,4 L 7.5,6 L 14,6 L 14,13 L 2,13 Z</Geometry>
+    <Geometry x:Key="Icon_Save">M 3,2 L 11,2 L 13,4 L 13,14 L 3,14 Z M 5,2 L 5,6 L 10,6 L 10,2 M 5,14 L 5,9 L 11,9 L 11,14</Geometry>
+    <Geometry x:Key="Icon_SaveAs">M 2,2 L 9.5,2 L 11.5,4 L 11.5,8 M 2,2 L 2,13 L 8,13 M 4.5,2 L 4.5,5.5 L 9,5.5 L 9,2 M 10,13.5 L 14.5,9 L 13,7.5 L 8.5,12 L 8.5,14 Z</Geometry>
+    <Geometry x:Key="Icon_Undo">M 6,4 L 2.5,7.5 L 6,11 M 2.5,7.5 L 10,7.5 C 12.2,7.5 13.5,9 13.5,10.8 C 13.5,12.4 12.2,13.5 10.5,13.5 L 8,13.5</Geometry>
+    <Geometry x:Key="Icon_Redo">M 10,4 L 13.5,7.5 L 10,11 M 13.5,7.5 L 6,7.5 C 3.8,7.5 2.5,9 2.5,10.8 C 2.5,12.4 3.8,13.5 5.5,13.5 L 8,13.5</Geometry>
+    <Geometry x:Key="Icon_Delete">M 3,4.5 L 13,4.5 M 6,4.5 L 6,2.5 L 10,2.5 L 10,4.5 M 4.5,4.5 L 5.2,13.5 L 10.8,13.5 L 11.5,4.5 M 7,7 L 7,11.5 M 9,7 L 9,11.5</Geometry>
+
+    <!-- Select & View -->
+    <Geometry x:Key="Icon_Select">M 4,2 L 4,13 L 7,10 L 9.5,14 L 11,13 L 8.5,9 L 12.5,9 Z</Geometry>
+    <Geometry x:Key="Icon_Pan">M 8,2 L 8,14 M 2,8 L 14,8 M 6,4 L 8,2 L 10,4 M 6,12 L 8,14 L 10,12 M 4,6 L 2,8 L 4,10 M 12,6 L 14,8 L 12,10</Geometry>
+    <Geometry x:Key="Icon_ZoomIn">M 7,2.5 A 4.5,4.5 0 1 1 6.99,2.5 Z M 10.5,10.5 L 14,14 M 7,4.8 L 7,9.2 M 4.8,7 L 9.2,7</Geometry>
+    <Geometry x:Key="Icon_ZoomOut">M 7,2.5 A 4.5,4.5 0 1 1 6.99,2.5 Z M 10.5,10.5 L 14,14 M 4.8,7 L 9.2,7</Geometry>
+    <Geometry x:Key="Icon_ZoomExtents">M 2,6 L 2,2 L 6,2 M 10,2 L 14,2 L 14,6 M 14,10 L 14,14 L 10,14 M 6,14 L 2,14 L 2,10 M 5.5,5.5 L 10.5,5.5 L 10.5,10.5 L 5.5,10.5 Z</Geometry>
+
+    <!-- Draw -->
+    <Geometry x:Key="Icon_Line">M 3,13 L 13,3 M 2,13 A 1,1 0 1 1 4,13 A 1,1 0 1 1 2,13 Z M 12,3 A 1,1 0 1 1 14,3 A 1,1 0 1 1 12,3 Z</Geometry>
+    <Geometry x:Key="Icon_Rectangle">M 2.5,3.5 L 13.5,3.5 L 13.5,12.5 L 2.5,12.5 Z</Geometry>
+    <Geometry x:Key="Icon_Polyline">M 2,12 L 5.5,4.5 L 10,11 L 14,3.5</Geometry>
+    <Geometry x:Key="Icon_Circle">M 8,2.5 A 5.5,5.5 0 1 1 7.99,2.5 Z M 7.5,8 A 0.5,0.5 0 1 1 8.5,8 A 0.5,0.5 0 1 1 7.5,8 Z</Geometry>
+    <Geometry x:Key="Icon_Arc">M 3,12.5 A 9.5,9.5 0 0 1 13,3.5 M 3,12.5 L 13,12.5</Geometry>
+    <Geometry x:Key="Icon_Hatch">M 2.5,2.5 L 13.5,2.5 L 13.5,13.5 L 2.5,13.5 Z M 2.5,7.5 L 7.5,2.5 M 2.5,12.5 L 12.5,2.5 M 6.5,13.5 L 13.5,6.5 M 11.5,13.5 L 13.5,11.5</Geometry>
+
+    <!-- Modify -->
+    <Geometry x:Key="Icon_Move">M 2,8 L 14,8 M 8,2 L 8,14 M 5.5,4.5 L 8,2 L 10.5,4.5 M 5.5,11.5 L 8,14 L 10.5,11.5 M 4.5,5.5 L 2,8 L 4.5,10.5 M 11.5,5.5 L 14,8 L 11.5,10.5</Geometry>
+    <Geometry x:Key="Icon_Copy">M 2.5,5.5 L 9.5,5.5 L 9.5,13.5 L 2.5,13.5 Z M 6,5.5 L 6,2.5 L 13,2.5 L 13,10.5 L 9.5,10.5</Geometry>
+    <Geometry x:Key="Icon_Rotate">M 12.5,6.5 A 5,5 0 1 0 13,10.5 M 12.5,2.5 L 12.5,6.5 L 8.5,6.5</Geometry>
+    <Geometry x:Key="Icon_Mirror">M 8,2 L 8,14 M 2.5,12 L 6,4 L 6,12 Z M 13.5,12 L 10,4 L 10,12 Z</Geometry>
+    <Geometry x:Key="Icon_Offset">M 2,11 L 11,2 M 5,14 L 14,5 M 7.5,7.5 L 10,10 M 10,8 L 10,10 L 8,10</Geometry>
+    <Geometry x:Key="Icon_Trim">M 2,12 L 14,4 M 5.5,2.5 L 10.5,13.5 M 11.5,11 L 13.5,13 M 13.5,11 L 11.5,13</Geometry>
+    <Geometry x:Key="Icon_Extend">M 12.5,2.5 L 12.5,13.5 M 2,8 L 11.5,8 M 8.5,5 L 11.5,8 L 8.5,11</Geometry>
+
+    <!-- Annotation -->
+    <Geometry x:Key="Icon_Dimension">M 3,4 L 3,13 M 13,4 L 13,13 M 2,9 L 14,9 M 2,10.5 L 4,7.5 M 12,10.5 L 14,7.5</Geometry>
+    <Geometry x:Key="Icon_Text">M 3,3.5 L 13,3.5 M 8,3.5 L 8,13 M 5.5,13 L 10.5,13</Geometry>
+
+</ResourceDictionary>

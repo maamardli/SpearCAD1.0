@@ -154,8 +154,10 @@ public sealed class CadCanvasRenderer : IDisposable
         }
     }
 
+    internal TextShapingService TextShaper => _textShaper;
+
     /// <summary>
-    /// Renders the document cleanly for PNG/SVG export without editor overlays,
+    /// Renders the document cleanly for PNG/SVG/PDF export without editor overlays,
     /// optionally using a white classroom-handout background and print-contrast ink colors.
     /// </summary>
     public void RenderForExport(
@@ -165,9 +167,14 @@ public sealed class CadCanvasRenderer : IDisposable
         CadDocument document,
         ViewportCamera camera,
         bool whiteBackground,
-        bool includeGrid)
+        bool includeGrid,
+        float strokeScale = 1.0f,
+        bool clearBackground = true)
     {
-        canvas.Clear(whiteBackground ? SKColors.White : BackgroundColor);
+        if (clearBackground)
+        {
+            canvas.Clear(whiteBackground ? SKColors.White : BackgroundColor);
+        }
 
         if (width <= 1f || height <= 1f)
         {
@@ -179,7 +186,7 @@ public sealed class CadCanvasRenderer : IDisposable
             DrawAdaptiveGrid(canvas, width, height, camera, whiteBackground);
         }
 
-        DrawDocumentEntities(canvas, document, camera, selectedSet: null, whiteBackground);
+        DrawDocumentEntities(canvas, document, camera, selectedSet: null, whiteBackground, strokeScale);
     }
 
     private void DrawAdaptiveGrid(
@@ -306,7 +313,8 @@ public sealed class CadCanvasRenderer : IDisposable
         CadDocument document,
         ViewportCamera camera,
         HashSet<CadEntity>? selectedSet,
-        bool whiteBackground = false)
+        bool whiteBackground = false,
+        float strokeScale = 1.0f)
     {
         foreach (CadEntity entity in document.Entities)
         {
@@ -335,7 +343,7 @@ public sealed class CadCanvasRenderer : IDisposable
             CadColor resolvedColor = ResolveEntityColor(entity, layer, whiteBackground);
 
             _strokePaint.Color = new SKColor(resolvedColor.R, resolvedColor.G, resolvedColor.B, resolvedColor.A);
-            _strokePaint.StrokeWidth = (float)Math.Clamp(layer.LineWeight * 5.0, 1.0, 4.0);
+            _strokePaint.StrokeWidth = (float)Math.Clamp(layer.LineWeight * 5.0, 1.0, 4.0) * strokeScale;
             _strokePaint.PathEffect = GetDashEffect(layer.LineType);
 
             DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: true);
@@ -837,7 +845,7 @@ public sealed class CadCanvasRenderer : IDisposable
         if (drawTextContent)
         {
             Point2D textScreen = w2s.Transform(layout.TextAnchor);
-            float fontSize = Math.Clamp((float)(dim.TextHeight * camera.Zoom), 9f, 48f);
+            float fontSize = Math.Clamp((float)(dim.TextHeight * camera.Zoom), 6f, 48f);
             float screenDeg = (float)(-GeometryMath.RadiansToDegrees(layout.TextAngleRadians));
             _textShaper.DrawShapedWorldText(
                 canvas,

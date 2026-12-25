@@ -61,9 +61,15 @@
                                   Command="{Binding SaveDocumentAsCommand}" />
                         <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
-                                  Header="{Binding Loc[Menu_OpenSampleF2]}"
-                                  InputGestureText="F2"
-                                  Command="{Binding OpenSampleApartmentCommand}" />
+                                  Header="{Binding Loc[Menu_OpenSample]}">
+                            <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                      Header="{Binding Loc[Menu_OpenSampleF2]}"
+                                      InputGestureText="F2"
+                                      Command="{Binding OpenSampleApartmentCommand}" />
+                            <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                      Header="{Binding Loc[Menu_OpenSample1AS]}"
+                                      Command="{Binding OpenSample1ASLogementCommand}" />
+                        </MenuItem>
                         <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_ExportPng]}"
@@ -71,6 +77,9 @@
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_ExportSvg]}"
                                   Command="{Binding ExportSvgCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_ExportPdf]}"
+                                  Command="{Binding ExportPdfCommand}" />
                         <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_Exit]}"
@@ -107,6 +116,12 @@
                     <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                               Header="{Binding Loc[Menu_View]}">
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_ZoomIn]}"
+                                  Command="{Binding ZoomInCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_ZoomOut]}"
+                                  Command="{Binding ZoomOutCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Action_ZoomExtents]}"
                                   InputGestureText="Z"
                                   Command="{Binding ZoomExtentsCommand}" />
@@ -118,6 +133,10 @@
                                   Header="{Binding Loc[Menu_LightCanvas]}"
                                   IsCheckable="True"
                                   IsChecked="{Binding IsLightCanvas, Mode=TwoWay}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_CommandLine]}"
+                                  IsCheckable="True"
+                                  IsChecked="{Binding IsCommandBarVisible, Mode=TwoWay}" />
                     </MenuItem>
                 </Menu>
 
@@ -182,18 +201,22 @@
                 <!-- File & History Actions -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_New}"
                             Content="{Binding Loc[File_New]}"
                             ToolTip="{Binding Loc[Tip_New]}"
                             Command="{Binding NewDocumentCommand}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Open}"
                             Content="{Binding Loc[File_Open]}"
                             ToolTip="{Binding Loc[Tip_Open]}"
                             Command="{Binding OpenDocumentCommand}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Save}"
                             Content="{Binding Loc[File_Save]}"
                             ToolTip="{Binding Loc[Tip_Save]}"
                             Command="{Binding SaveDocumentCommand}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_SaveAs}"
                             Content="{Binding Loc[File_SaveAs]}"
                             ToolTip="{Binding Loc[Tip_SaveAs]}"
                             Command="{Binding SaveDocumentAsCommand}" />
@@ -201,10 +224,12 @@
                     <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="8,2" />
 
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Undo}"
                             Content="{Binding Loc[Action_Undo]}"
                             ToolTip="{Binding Loc[Tip_Undo]}"
                             Command="{Binding UndoCommand}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Redo}"
                             Content="{Binding Loc[Action_Redo]}"
                             ToolTip="{Binding Loc[Tip_Redo]}"
                             Command="{Binding RedoCommand}" />
@@ -242,6 +267,7 @@
                 <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Select}"
                                  Content="{Binding Loc[Tool_Select]}"
                                  ToolTip="{Binding Loc[Tip_Select]}"
                                  IsChecked="{Binding IsSelectTool, Mode=OneWay}"
@@ -249,6 +275,15 @@
                                  CommandParameter="Select" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Pan}"
+                                 Content="{Binding Loc[Tool_Pan]}"
+                                 ToolTip="{Binding Loc[Tip_Pan]}"
+                                 IsChecked="{Binding IsPanTool, Mode=OneWay}"
+                                 Command="{Binding SelectToolCommand}"
+                                 CommandParameter="Pan" />
+                    <RadioButton GroupName="DrawingTools"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Line}"
                                  Content="{Binding Loc[Tool_Line]}"
                                  ToolTip="{Binding Loc[Tip_Line]}"
                                  IsChecked="{Binding IsLineTool, Mode=OneWay}"
@@ -256,6 +291,7 @@
                                  CommandParameter="Line" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Rectangle}"
                                  Content="{Binding Loc[Tool_Rectangle]}"
                                  ToolTip="{Binding Loc[Tip_Rectangle]}"
                                  IsChecked="{Binding IsRectangleTool, Mode=OneWay}"
@@ -263,6 +299,7 @@
                                  CommandParameter="Rectangle" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Polyline}"
                                  Content="{Binding Loc[Tool_Polyline]}"
                                  ToolTip="{Binding Loc[Tip_Polyline]}"
                                  IsChecked="{Binding IsPolylineTool, Mode=OneWay}"
@@ -270,6 +307,7 @@
                                  CommandParameter="Polyline" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Circle}"
                                  Content="{Binding Loc[Tool_Circle]}"
                                  ToolTip="{Binding Loc[Tip_Circle]}"
                                  IsChecked="{Binding IsCircleTool, Mode=OneWay}"
@@ -277,6 +315,7 @@
                                  CommandParameter="Circle" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Arc}"
                                  Content="{Binding Loc[Tool_Arc]}"
                                  ToolTip="{Binding Loc[Tip_Arc]}"
                                  IsChecked="{Binding IsArcTool, Mode=OneWay}"
@@ -287,6 +326,7 @@
 
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Move}"
                                  Content="{Binding Loc[Tool_Move]}"
                                  ToolTip="{Binding Loc[Tip_Move]}"
                                  IsChecked="{Binding IsMoveTool, Mode=OneWay}"
@@ -294,6 +334,7 @@
                                  CommandParameter="Move" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Copy}"
                                  Content="{Binding Loc[Tool_Copy]}"
                                  ToolTip="{Binding Loc[Tip_Copy]}"
                                  IsChecked="{Binding IsCopyTool, Mode=OneWay}"
@@ -301,6 +342,7 @@
                                  CommandParameter="Copy" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Rotate}"
                                  Content="{Binding Loc[Tool_Rotate]}"
                                  ToolTip="{Binding Loc[Tip_Rotate]}"
                                  IsChecked="{Binding IsRotateTool, Mode=OneWay}"
@@ -308,6 +350,7 @@
                                  CommandParameter="Rotate" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Mirror}"
                                  Content="{Binding Loc[Tool_Mirror]}"
                                  ToolTip="{Binding Loc[Tip_Mirror]}"
                                  IsChecked="{Binding IsMirrorTool, Mode=OneWay}"
@@ -315,6 +358,7 @@
                                  CommandParameter="Mirror" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Offset}"
                                  Content="{Binding Loc[Tool_Offset]}"
                                  ToolTip="{Binding Loc[Tip_Offset]}"
                                  IsChecked="{Binding IsOffsetTool, Mode=OneWay}"
@@ -322,6 +366,7 @@
                                  CommandParameter="Offset" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Trim}"
                                  Content="{Binding Loc[Tool_Trim]}"
                                  ToolTip="{Binding Loc[Tip_Trim]}"
                                  IsChecked="{Binding IsTrimTool, Mode=OneWay}"
@@ -329,6 +374,7 @@
                                  CommandParameter="Trim" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Extend}"
                                  Content="{Binding Loc[Tool_Extend]}"
                                  ToolTip="{Binding Loc[Tip_Extend]}"
                                  IsChecked="{Binding IsExtendTool, Mode=OneWay}"
@@ -339,6 +385,7 @@
 
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Dimension}"
                                  Content="{Binding Loc[Tool_Dimension]}"
                                  ToolTip="{Binding Loc[Tip_Dimension]}"
                                  IsChecked="{Binding IsDimensionTool, Mode=OneWay}"
@@ -346,6 +393,7 @@
                                  CommandParameter="Dimension" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Text}"
                                  Content="{Binding Loc[Tool_Text]}"
                                  ToolTip="{Binding Loc[Tip_Text]}"
                                  IsChecked="{Binding IsTextTool, Mode=OneWay}"
@@ -353,6 +401,7 @@
                                  CommandParameter="Text" />
                     <RadioButton GroupName="DrawingTools"
                                  Style="{StaticResource ToolToggleButtonStyle}"
+                                 Tag="{StaticResource Icon_Hatch}"
                                  Content="{Binding Loc[Tool_Hatch]}"
                                  ToolTip="{Binding Loc[Tip_Hatch]}"
                                  IsChecked="{Binding IsHatchTool, Mode=OneWay}"
@@ -362,10 +411,22 @@
                     <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="6,2" />
 
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_ZoomIn}"
+                            Content="{Binding Loc[Action_ZoomIn]}"
+                            ToolTip="{Binding Loc[Tip_ZoomIn]}"
+                            Command="{Binding ZoomInCommand}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_ZoomOut}"
+                            Content="{Binding Loc[Action_ZoomOut]}"
+                            ToolTip="{Binding Loc[Tip_ZoomOut]}"
+                            Command="{Binding ZoomOutCommand}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_ZoomExtents}"
                             Content="{Binding Loc[Action_ZoomExtents]}"
                             ToolTip="{Binding Loc[Tip_ZoomExtents]}"
                             Command="{Binding ZoomExtentsCommand}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Delete}"
                             Content="{Binding Loc[Action_Delete]}"
                             ToolTip="{Binding Loc[Tip_Delete]}"
                             Command="{Binding DeleteSelectedCommand}"
@@ -460,6 +521,121 @@
                                Foreground="{StaticResource TextSecondaryBrush}" />
                 </Border>
             </Grid>
+        </Border>
+
+        <!-- Compact Collapsible Trilingual Command Line (سطر الأوامر) docked immediately above Status Bar -->
+        <Border DockPanel.Dock="Bottom"
+                Background="#14171E"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10,4">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCommandBarVisible}" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+
+            <StackPanel>
+                <!-- Expandable 2-Line History Readout -->
+                <Border Background="{StaticResource BgCardBrush}"
+                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        Padding="8,4"
+                        Margin="0,0,0,4">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCommandHistoryExpanded}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="{Binding CommandHistoryLine1}"
+                                   FontFamily="Consolas, Segoe UI"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MinHeight="15" />
+                        <TextBlock Text="{Binding CommandHistoryLine2}"
+                                   FontFamily="Consolas, Segoe UI"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MinHeight="15" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Single-line Command Prompt Row -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding Loc[Cmd_Prompt]}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource AccentBlueBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0" />
+
+                    <Grid Grid.Column="1">
+                        <TextBox x:Name="CommandLineBox"
+                                 Text="{Binding CommandInputText, UpdateSourceTrigger=PropertyChanged}"
+                                 FontFamily="Consolas, Segoe UI"
+                                 FontSize="12"
+                                 Padding="8,3"
+                                 Background="{StaticResource BgCardBrush}"
+                                 Foreground="{StaticResource TextPrimaryBrush}"
+                                 BorderBrush="{StaticResource BorderSubtleBrush}"
+                                 BorderThickness="1"
+                                 CaretBrush="{StaticResource AccentBlueBrush}"
+                                 PreviewKeyDown="OnCommandLinePreviewKeyDown" />
+                        <TextBlock Text="{Binding Loc[Cmd_Hint]}"
+                                   FontSize="11.5"
+                                   Foreground="#64748B"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"
+                                   Margin="10,0,8,0"
+                                   TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding CommandInputText}" Value="" />
+                                                <Condition Binding="{Binding IsKeyboardFocused, ElementName=CommandLineBox}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <Button Grid.Column="2"
+                            Style="{StaticResource LayerActionButtonStyle}"
+                            Width="26"
+                            Height="24"
+                            Margin="6,0,0,0"
+                            Content="{Binding CommandHistoryToggleGlyph}"
+                            ToolTip="{Binding Loc[Tip_CmdHistory]}"
+                            Command="{Binding ToggleCommandHistoryCommand}" />
+                </Grid>
+            </StackPanel>
         </Border>
 
         <!-- Left Sidebar: Layers & Properties -->

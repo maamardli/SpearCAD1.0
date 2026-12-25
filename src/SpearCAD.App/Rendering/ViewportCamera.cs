@@ -61,6 +61,18 @@ public sealed class ViewportCamera
     }
 
     /// <summary>
+    /// Positions <paramref name="worldCenter"/> at <paramref name="screenCenter"/> using an exact
+    /// zoom factor (e.g., points per meter for scaled architectural PDF sheets).
+    /// </summary>
+    public void SetView(Point2D worldCenter, Point2D screenCenter, double zoom)
+    {
+        Zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        WorldOriginOnScreen = new Point2D(
+            screenCenter.X - worldCenter.X * Zoom,
+            screenCenter.Y + worldCenter.Y * Zoom);
+    }
+
+    /// <summary>
     /// Fits the given world bounding box cleanly inside the viewport with pixel padding.
     /// </summary>
     public void ZoomToExtents(BoundingBox2D extents, double viewportWidth, double viewportHeight, double padding = 48.0)
