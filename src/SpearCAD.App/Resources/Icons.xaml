@@ -40,6 +40,13 @@
     <Geometry x:Key="Icon_Offset">M 2,11 L 11,2 M 5,14 L 14,5 M 7.5,7.5 L 10,10 M 10,8 L 10,10 L 8,10</Geometry>
     <Geometry x:Key="Icon_Trim">M 2,12 L 14,4 M 5.5,2.5 L 10.5,13.5 M 11.5,11 L 13.5,13 M 13.5,11 L 11.5,13</Geometry>
     <Geometry x:Key="Icon_Extend">M 12.5,2.5 L 12.5,13.5 M 2,8 L 11.5,8 M 8.5,5 L 11.5,8 L 8.5,11</Geometry>
+    <Geometry x:Key="Icon_Fillet">M 3,13 L 3,7.5 A 4.5,4.5 0 0 1 7.5,3 L 13,3 M 7.5,7.5 L 7.5,7.5</Geometry>
+    <Geometry x:Key="Icon_Chamfer">M 3,13 L 3,7.5 L 7.5,3 L 13,3 M 3,3 L 5.5,3 M 3,3 L 3,5.5</Geometry>
+    <Geometry x:Key="Icon_Scale">M 2.5,13.5 L 2.5,8.5 L 7.5,8.5 L 7.5,13.5 Z M 2.5,13.5 L 2.5,2.5 L 13.5,2.5 L 13.5,13.5 Z M 8.5,7.5 L 12,4 M 9.5,4 L 12,4 L 12,6.5</Geometry>
+    <Geometry x:Key="Icon_Stretch">M 2.5,4 L 7.5,4 L 7.5,12 L 2.5,12 Z M 7.5,8 L 13.5,8 M 11,5.5 L 13.5,8 L 11,10.5</Geometry>
+    <Geometry x:Key="Icon_Array">M 2.5,2.5 L 6.5,2.5 L 6.5,6.5 L 2.5,6.5 Z M 9.5,2.5 L 13.5,2.5 L 13.5,6.5 L 9.5,6.5 Z M 2.5,9.5 L 6.5,9.5 L 6.5,13.5 L 2.5,13.5 Z M 9.5,9.5 L 13.5,9.5 L 13.5,13.5 L 9.5,13.5 Z</Geometry>
+    <Geometry x:Key="Icon_Explode">M 6,6 L 10,6 L 10,10 L 6,10 Z M 2.5,2.5 L 4.5,4.5 M 13.5,2.5 L 11.5,4.5 M 2.5,13.5 L 4.5,11.5 M 13.5,13.5 L 11.5,11.5</Geometry>
+    <Geometry x:Key="Icon_Join">M 2,8 L 6.5,8 M 9.5,8 L 14,8 M 6,5 L 10,5 L 10,11 L 6,11 Z</Geometry>
     <Geometry x:Key="Icon_Group">M 2.5,2.5 L 13.5,2.5 L 13.5,13.5 L 2.5,13.5 Z M 5,5 L 9,5 L 9,9 L 5,9 Z M 7.5,7.5 L 11.5,7.5 L 11.5,11.5 L 7.5,11.5 Z</Geometry>
     <Geometry x:Key="Icon_Ungroup">M 2.5,2.5 L 8.5,2.5 L 8.5,8.5 L 2.5,8.5 Z M 7.5,7.5 L 13.5,7.5 L 13.5,13.5 L 7.5,13.5 Z M 10.5,2.5 L 13.5,2.5 L 13.5,5.5 M 2.5,10.5 L 2.5,13.5 L 5.5,13.5</Geometry>
 
@@ -58,5 +65,8 @@
     <Geometry x:Key="Icon_Moon">M 12.8,10.2 A 5.5,5.5 0 1 1 5.8,3.2 A 4.4,4.4 0 0 0 12.8,10.2 Z</Geometry>
     <Geometry x:Key="Icon_ChevronUp">M 3.5,10 L 8,5.5 L 12.5,10</Geometry>
     <Geometry x:Key="Icon_ChevronDown">M 3.5,6 L 8,10.5 L 12.5,6</Geometry>
+    <Geometry x:Key="Icon_Dxf">M 3,2 L 9.5,2 L 13,5.5 L 13,14 L 3,14 Z M 9.5,2 L 9.5,5.5 L 13,5.5 M 5.5,8.5 L 10.5,8.5 M 5.5,11 L 9,11</Geometry>
+    <Geometry x:Key="Icon_Metre">M 2.5,2.5 L 13.5,2.5 L 13.5,13.5 L 2.5,13.5 Z M 2.5,6 L 13.5,6 M 6,6 L 6,13.5 M 2.5,9.8 L 13.5,9.8</Geometry>
+    <Geometry x:Key="Icon_Help">M 8,2 A 6,6 0 1 1 7.99,2 Z M 6.2,6.2 C 6.2,4.8 9.8,4.8 9.8,6.5 C 9.8,7.7 8,7.8 8,9.2 M 8,11.2 L 8,11.6</Geometry>
 
 </ResourceDictionary>

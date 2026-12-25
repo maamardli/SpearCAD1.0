@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
+using SpearCAD.Core.Selection;
 
 namespace SpearCAD.App.Tools;
 
@@ -34,6 +35,9 @@ public interface IDrawingTool
     /// <summary>Entity excluded from OSNAP while being reshaped by a grip drag.</summary>
     CadEntity? SnapExcludedEntity => null;
 
+    /// <summary>Optional temporary vertices from an in-progress draft (e.g., Polyline) eligible for Endpoint OSNAP.</summary>
+    IReadOnlyList<Point2D> DraftSnapPoints => [];
+
     /// <summary>Live rubber-band preview entity drawn dashed while drafting or dragging grips.</summary>
     CadEntity? PreviewEntity => null;
 
@@ -48,6 +52,9 @@ public interface IDrawingTool
 
     /// <summary>Optional projected green dashed extension segment shown by the Extend tool.</summary>
     (Point2D Start, Point2D End)? HighlightedExtendSegment => null;
+
+    /// <summary>Optional temporary selection marquee overlay (used by SelectTool and StretchTool).</summary>
+    SelectionMarquee? ActiveMarquee => null;
 
     /// <summary>Optional temporary construction guide lines (e.g., circle/arc radius guides or grip stretch vector).</summary>
     IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides => [];

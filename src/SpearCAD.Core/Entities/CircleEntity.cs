@@ -15,7 +15,13 @@ public sealed class CircleEntity : CadEntity
     public double Radius
     {
         get => _radius;
-        set => _radius = Math.Max(0.0, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _radius = Math.Max(0.0, value);
+            }
+        }
     }
 
     public CircleEntity()

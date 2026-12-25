@@ -87,6 +87,89 @@ public sealed class ArcTool : IDrawingTool
 
     public CadEntity? PreviewEntity => _preview;
 
+    public DynamicInputInfo? GetDynamicInputInfo()
+    {
+        if (_mode != ArcCreationMode.CenterStartEnd || _hoverPoint is not Point2D hover)
+        {
+            return null;
+        }
+
+        if (_center is Point2D c && _startAngle is null)
+        {
+            return new DynamicInputInfo(DynamicInputMode.CircleRadius, c.DistanceTo(hover));
+        }
+
+        if (_center is Point2D c2 && _radius is not null && _startAngle is double sa)
+        {
+            double sweepDeg = Math.Abs(GeometryMath.RadiansToDegrees(ComputeSweep(sa, (hover - c2).Angle, _isClockwise)));
+            return new DynamicInputInfo(DynamicInputMode.Angle, sweepDeg);
+        }
+
+        return null;
+    }
+
+    public bool TryCommitNumericInput(double primaryValue, double? secondaryValue, ToolContext context)
+    {
+        if (_mode != ArcCreationMode.CenterStartEnd || !double.IsFinite(primaryValue))
+        {
+            return false;
+        }
+
+        if (context.IsActiveLayerLocked())
+        {
+            context.NotifyLockedLayerBlocked();
+            return false;
+        }
+
+        // Stage 1: numeric radius fixes start point along current cursor direction.
+        if (_center is Point2D c && _startAngle is null)
+        {
+            if (primaryValue <= 1e-6)
+            {
+                return false;
+            }
+
+            Vector2D dir = _hoverPoint is Point2D hp && (hp - c).Length > 1e-9
+                ? (hp - c).Normalized()
+                : Vector2D.UnitX;
+
+            _radius = primaryValue;
+            _startAngle = GeometryMath.NormalizeAngle(dir.Angle);
+            double initialSweep = _isClockwise ? -Math.PI * 0.5 : Math.PI * 0.5;
+            _preview = new ArcEntity(c, primaryValue, _startAngle.Value, initialSweep);
+            context.NotifyPromptChanged();
+            context.RequestRedraw();
+            return true;
+        }
+
+        // Stage 2: numeric sweep angle in degrees (positive respects Tab flip; negative uses explicit CW).
+        if (_center is Point2D c2 && _radius is double r && _startAngle is double sa)
+        {
+            if (Math.Abs(primaryValue) <= 1e-4 || Math.Abs(primaryValue) >= 360.0)
+            {
+                return false;
+            }
+
+            double rad = GeometryMath.DegreesToRadians(primaryValue);
+            double sweep = primaryValue > 0.0
+                ? (_isClockwise ? -rad : rad)
+                : rad;
+
+            var entity = new ArcEntity(c2, r, sa, sweep)
+            {
+                LayerName = context.Document.ActiveLayerName
+            };
+            context.CommitEntity(entity);
+
+            Reset();
+            context.NotifyPromptChanged();
+            context.RequestRedraw();
+            return true;
+        }
+
+        return false;
+    }
+
     public IReadOnlyList<(Point2D Start, Point2D End)> ConstructionGuides
     {
         get
@@ -172,7 +255,21 @@ public sealed class ArcTool : IDrawingTool
             return;
         }
 
-        double sweep = ComputeSweep(_startAngle.Value, (worldPoint - _center.Value).Angle, _isClockwise);
+        Vector2D endVec = worldPoint - _center.Value;
+        if (endVec.Length <= 1e-6)
+        {
+            return;
+        }
+
+        double rawDelta = GeometryMath.NormalizeAngle(_isClockwise
+            ? _startAngle.Value - endVec.Angle
+            : endVec.Angle - _startAngle.Value);
+        if (rawDelta <= 1e-4 || GeometryMath.TwoPi - rawDelta <= 1e-4)
+        {
+            return;
+        }
+
+        double sweep = ComputeSweep(_startAngle.Value, endVec.Angle, _isClockwise);
         if (Math.Abs(sweep) > 1e-5 && _radius is double radius)
         {
             var entity = new ArcEntity(_center.Value, radius, _startAngle.Value, sweep)
@@ -212,16 +309,19 @@ public sealed class ArcTool : IDrawingTool
             return;
         }
 
-        if (GeometryMath.TryComputeArcFromThreePoints(
+        if (!GeometryMath.TryComputeArcFromThreePoints(
                 _point1.Value, _point2.Value, worldPoint,
                 out Point2D center, out double radius, out double startAngle, out double sweepAngle))
         {
-            var entity = new ArcEntity(center, radius, startAngle, sweepAngle)
-            {
-                LayerName = context.Document.ActiveLayerName
-            };
-            context.CommitEntity(entity);
+            // Keep points 1 and 2 so the student can pick a non-collinear third point.
+            return;
         }
+
+        var entity = new ArcEntity(center, radius, startAngle, sweepAngle)
+        {
+            LayerName = context.Document.ActiveLayerName
+        };
+        context.CommitEntity(entity);
 
         Reset();
         context.NotifyPromptChanged();

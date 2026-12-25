@@ -17,13 +17,25 @@ public sealed class RectangleEntity : CadEntity
     public double Width
     {
         get => _width;
-        set => _width = Math.Max(0.0, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _width = Math.Max(0.0, value);
+            }
+        }
     }
 
     public double Height
     {
         get => _height;
-        set => _height = Math.Max(0.0, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _height = Math.Max(0.0, value);
+            }
+        }
     }
 
     public RectangleEntity()

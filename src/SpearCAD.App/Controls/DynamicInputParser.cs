@@ -11,7 +11,7 @@ public static class DynamicInputParser
 {
     public static bool IsCharacterAllowed(char ch, DynamicInputMode mode, string currentBuffer)
     {
-        if (char.IsDigit(ch) || ch is '.' or ',')
+        if (char.IsDigit(ch) || ch is '.' or ',' or '\u066B')
         {
             return true;
         }
@@ -23,12 +23,12 @@ public static class DynamicInputParser
 
         if (ch is 'x' or 'X' or ';')
         {
-            return mode == DynamicInputMode.WidthAndHeight;
+            return mode is DynamicInputMode.WidthAndHeight or DynamicInputMode.ChamferDistance;
         }
 
         if (ch == ' ')
         {
-            return mode == DynamicInputMode.WidthAndHeight && currentBuffer.Length > 0;
+            return mode is DynamicInputMode.WidthAndHeight or DynamicInputMode.ChamferDistance && currentBuffer.Length > 0;
         }
 
         return false;
@@ -43,7 +43,7 @@ public static class DynamicInputParser
         primary = 0.0;
         secondary = null;
 
-        string trimmed = buffer?.Trim() ?? string.Empty;
+        string trimmed = NormalizeDigitsAndSeparators(buffer?.Trim() ?? string.Empty);
         if (trimmed.Length == 0)
         {
             return false;
@@ -56,6 +56,30 @@ public static class DynamicInputParser
                 double.IsFinite(degrees))
             {
                 primary = degrees;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (mode is DynamicInputMode.FilletRadius or DynamicInputMode.ChamferDistance)
+        {
+            if (mode == DynamicInputMode.ChamferDistance)
+            {
+                string[] parts = SplitWidthAndHeightParts(trimmed);
+                if (parts.Length == 2 &&
+                    TryParseNonNegativeNumber(parts[0], out double d1) &&
+                    TryParseNonNegativeNumber(parts[1], out double d2))
+                {
+                    primary = d1;
+                    secondary = d2;
+                    return true;
+                }
+            }
+
+            if (TryParseNonNegativeNumber(trimmed, out double nonNeg))
+            {
+                primary = nonNeg;
                 return true;
             }
 
@@ -129,6 +153,43 @@ public static class DynamicInputParser
         }
 
         return [input];
+    }
+
+    private static string NormalizeDigitsAndSeparators(string input)
+    {
+        if (input.Length == 0)
+        {
+            return input;
+        }
+
+        char[]? chars = null;
+        for (int i = 0; i < input.Length; i++)
+        {
+            char ch = input[i];
+            char mapped = ch switch
+            {
+                >= '\u0660' and <= '\u0669' => (char)('0' + (ch - '\u0660')),
+                >= '\u06F0' and <= '\u06F9' => (char)('0' + (ch - '\u06F0')),
+                '\u066B' => '.',
+                _ => ch
+            };
+
+            if (mapped != ch)
+            {
+                chars ??= input.ToCharArray();
+                chars[i] = mapped;
+            }
+        }
+
+        return chars is null ? input : new string(chars);
+    }
+
+    private static bool TryParseNonNegativeNumber(string text, out double value)
+    {
+        string normalized = text.Replace(',', '.');
+        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+               double.IsFinite(value) &&
+               value >= 0.0;
     }
 
     private static bool TryParsePositiveNumber(string text, out double value)

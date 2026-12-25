@@ -11,6 +11,8 @@ namespace SpearCAD.Core.Snapping;
 public static class SnapEngine
 {
     private readonly record struct SegmentCandidate(CadEntity Owner, int Index, Point2D A, Point2D B, BoundingBox2D Box);
+    private readonly record struct CircleCandidate(CircleEntity Circle, BoundingBox2D Box);
+    private readonly record struct ArcCandidate(ArcEntity Arc, BoundingBox2D Box);
 
     /// <summary>
     /// Resolves <paramref name="rawWorldPoint"/> using OSNAP (highest priority), Ortho, and Grid Snap.
@@ -21,7 +23,8 @@ public static class SnapEngine
         double snapApertureWorld,
         SnapOptions options,
         Point2D? basePoint = null,
-        CadEntity? excludeEntity = null)
+        CadEntity? excludeEntity = null,
+        IReadOnlyList<Point2D>? extraSnapPoints = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(options);
@@ -34,7 +37,8 @@ public static class SnapEngine
                 snapApertureWorld,
                 options.EnabledSnaps,
                 basePoint,
-                excludeEntity);
+                excludeEntity,
+                extraSnapPoints);
 
             if (osnap is SnapResult hit)
             {
@@ -57,10 +61,17 @@ public static class SnapEngine
             double step = options.GridSpacing;
             if (usedOrtho && basePoint is Point2D orthoAnchor)
             {
-                // Keep the Ortho-locked axis exact and snap only the free axis to the grid.
-                resolved = Math.Abs(resolved.Y - orthoAnchor.Y) <= 1e-9
-                    ? new Point2D(SnapToStep(resolved.X, step), orthoAnchor.Y)
-                    : new Point2D(orthoAnchor.X, SnapToStep(resolved.Y, step));
+                if (rawWorldPoint.ApproximatelyEquals(orthoAnchor, 1e-9))
+                {
+                    resolved = orthoAnchor;
+                }
+                else
+                {
+                    // Keep the Ortho-locked axis exact and snap only the free axis to the grid.
+                    resolved = Math.Abs(resolved.Y - orthoAnchor.Y) <= 1e-9
+                        ? new Point2D(SnapToStep(resolved.X, step), orthoAnchor.Y)
+                        : new Point2D(orthoAnchor.X, SnapToStep(resolved.Y, step));
+                }
             }
             else
             {
@@ -82,7 +93,8 @@ public static class SnapEngine
         double snapApertureWorld,
         SnapType enabledSnaps = SnapType.AllObjectSnaps,
         Point2D? basePoint = null,
-        CadEntity? excludeEntity = null)
+        CadEntity? excludeEntity = null,
+        IReadOnlyList<Point2D>? extraSnapPoints = null)
     {
         ArgumentNullException.ThrowIfNull(document);
 
@@ -92,9 +104,22 @@ public static class SnapEngine
         }
 
         SnapResult? best = null;
-        var segments = new List<SegmentCandidate>();
-        var circles = new List<CircleEntity>();
-        var arcs = new List<ArcEntity>();
+        bool needIntersections = (enabledSnaps & SnapType.Intersection) != 0;
+        bool needPerpendicular = (enabledSnaps & SnapType.Perpendicular) != 0 && basePoint is not null;
+        bool collectGeometry = needIntersections || needPerpendicular;
+        BoundingBox2D apertureBox = BoundingBox2D.FromPoint(rawWorldPoint).Inflate(snapApertureWorld);
+
+        var segments = collectGeometry ? new List<SegmentCandidate>() : null;
+        var circles = collectGeometry ? new List<CircleEntity>() : null;
+        var arcs = collectGeometry ? new List<ArcEntity>() : null;
+
+        if ((enabledSnaps & SnapType.Endpoint) != 0 && extraSnapPoints is { Count: > 0 })
+        {
+            foreach (Point2D draftPt in extraSnapPoints)
+            {
+                ConsiderCandidate(draftPt, SnapType.Endpoint, rawWorldPoint, snapApertureWorld, ref best);
+            }
+        }
 
         foreach (CadEntity entity in document.Entities)
         {
@@ -103,18 +128,22 @@ public static class SnapEngine
                 continue;
             }
 
-            CollectEntityGeometry(entity, segments, circles, arcs);
+            if (collectGeometry)
+            {
+                CollectEntityGeometry(entity, segments!, circles!, arcs!);
+            }
+
             EvaluateDirectEntitySnaps(entity, rawWorldPoint, snapApertureWorld, enabledSnaps, basePoint, ref best);
         }
 
-        if ((enabledSnaps & SnapType.Intersection) != 0)
+        if (needIntersections)
         {
-            EvaluateIntersectionSnaps(segments, circles, arcs, rawWorldPoint, snapApertureWorld, ref best);
+            EvaluateIntersectionSnaps(segments!, circles!, arcs!, apertureBox, rawWorldPoint, snapApertureWorld, ref best);
         }
 
-        if ((enabledSnaps & SnapType.Perpendicular) != 0 && basePoint is Point2D fromPt)
+        if (needPerpendicular && basePoint is Point2D fromPt)
         {
-            EvaluatePerpendicularSnaps(segments, circles, arcs, fromPt, rawWorldPoint, snapApertureWorld, ref best);
+            EvaluatePerpendicularSnaps(segments!, circles!, arcs!, fromPt, rawWorldPoint, snapApertureWorld, ref best);
         }
 
         return best;
@@ -346,23 +375,62 @@ public static class SnapEngine
         List<SegmentCandidate> segments,
         List<CircleEntity> circles,
         List<ArcEntity> arcs,
+        BoundingBox2D apertureBox,
         Point2D rawWorldPoint,
         double aperture,
         ref SnapResult? best)
     {
-        // Segment–Segment intersections
-        for (int i = 0; i < segments.Count; i++)
+        // Spatial pre-filter against aperture box to avoid O(N²) intersection checks across the entire drawing.
+        var nearSegments = new List<SegmentCandidate>();
+        foreach (SegmentCandidate seg in segments)
         {
-            SegmentCandidate s1 = segments[i];
-            for (int j = i + 1; j < segments.Count; j++)
+            if (seg.Box.Intersects(apertureBox))
             {
-                SegmentCandidate s2 = segments[j];
+                nearSegments.Add(seg);
+            }
+        }
+
+        var nearCircles = new List<CircleCandidate>();
+        foreach (CircleEntity circle in circles)
+        {
+            BoundingBox2D box = circle.GetBoundingBox();
+            if (box.Intersects(apertureBox))
+            {
+                nearCircles.Add(new CircleCandidate(circle, box));
+            }
+        }
+
+        var nearArcs = new List<ArcCandidate>();
+        foreach (ArcEntity arc in arcs)
+        {
+            BoundingBox2D box = arc.GetBoundingBox();
+            if (box.Intersects(apertureBox))
+            {
+                nearArcs.Add(new ArcCandidate(arc, box));
+            }
+        }
+
+        // Segment–Segment intersections
+        for (int i = 0; i < nearSegments.Count; i++)
+        {
+            SegmentCandidate s1 = nearSegments[i];
+            for (int j = i + 1; j < nearSegments.Count; j++)
+            {
+                SegmentCandidate s2 = nearSegments[j];
 
                 // Skip segments of the same Rectangle or adjacent segments of the same Polyline
                 // (their shared corners are already handled by Endpoint snap).
-                if (ReferenceEquals(s1.Owner, s2.Owner) && s1.Owner is RectangleEntity)
+                if (ReferenceEquals(s1.Owner, s2.Owner))
                 {
-                    continue;
+                    if (s1.Owner is RectangleEntity)
+                    {
+                        continue;
+                    }
+
+                    if (s1.Owner is PolylineEntity poly && AreAdjacentPolylineSegments(s1.Index, s2.Index, poly))
+                    {
+                        continue;
+                    }
                 }
 
                 if (!s1.Box.Intersects(s2.Box))
@@ -377,64 +445,62 @@ public static class SnapEngine
             }
 
             // Segment–Circle intersections
-            foreach (CircleEntity circle in circles)
+            foreach (CircleCandidate cc in nearCircles)
             {
-                if (!s1.Box.Intersects(circle.GetBoundingBox()))
+                if (!s1.Box.Intersects(cc.Box))
                 {
                     continue;
                 }
 
-                foreach (Point2D hit in GeometryMath.IntersectSegmentWithCircle(s1.A, s1.B, circle.Center, circle.Radius))
+                foreach (Point2D hit in GeometryMath.IntersectSegmentWithCircle(s1.A, s1.B, cc.Circle.Center, cc.Circle.Radius))
                 {
                     ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
                 }
             }
 
             // Segment–Arc intersections
-            foreach (ArcEntity arc in arcs)
+            foreach (ArcCandidate ac in nearArcs)
             {
-                if (!s1.Box.Intersects(arc.GetBoundingBox()))
+                if (!s1.Box.Intersects(ac.Box))
                 {
                     continue;
                 }
 
                 foreach (Point2D hit in GeometryMath.IntersectSegmentWithArc(
-                    s1.A, s1.B, arc.Center, arc.Radius, arc.StartAngle, arc.SweepAngle))
+                    s1.A, s1.B, ac.Arc.Center, ac.Arc.Radius, ac.Arc.StartAngle, ac.Arc.SweepAngle))
                 {
                     ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
                 }
             }
         }
 
-        // Circle–Circle intersections
-        for (int i = 0; i < circles.Count; i++)
+        // Circle–Circle & Circle–Arc intersections
+        for (int i = 0; i < nearCircles.Count; i++)
         {
-            CircleEntity c1 = circles[i];
-            BoundingBox2D box1 = c1.GetBoundingBox();
-            for (int j = i + 1; j < circles.Count; j++)
+            CircleCandidate c1 = nearCircles[i];
+            for (int j = i + 1; j < nearCircles.Count; j++)
             {
-                CircleEntity c2 = circles[j];
-                if (!box1.Intersects(c2.GetBoundingBox()))
+                CircleCandidate c2 = nearCircles[j];
+                if (!c1.Box.Intersects(c2.Box))
                 {
                     continue;
                 }
 
-                foreach (Point2D hit in GeometryMath.IntersectCircles(c1.Center, c1.Radius, c2.Center, c2.Radius))
+                foreach (Point2D hit in GeometryMath.IntersectCircles(c1.Circle.Center, c1.Circle.Radius, c2.Circle.Center, c2.Circle.Radius))
                 {
                     ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
                 }
             }
 
-            // Circle–Arc intersections
-            foreach (ArcEntity arc in arcs)
+            foreach (ArcCandidate ac in nearArcs)
             {
-                if (!box1.Intersects(arc.GetBoundingBox()))
+                if (!c1.Box.Intersects(ac.Box))
                 {
                     continue;
                 }
 
                 foreach (Point2D hit in GeometryMath.IntersectCircleWithArc(
-                    c1.Center, c1.Radius, arc.Center, arc.Radius, arc.StartAngle, arc.SweepAngle))
+                    c1.Circle.Center, c1.Circle.Radius, ac.Arc.Center, ac.Arc.Radius, ac.Arc.StartAngle, ac.Arc.SweepAngle))
                 {
                     ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
                 }
@@ -442,26 +508,41 @@ public static class SnapEngine
         }
 
         // Arc–Arc intersections
-        for (int i = 0; i < arcs.Count; i++)
+        for (int i = 0; i < nearArcs.Count; i++)
         {
-            ArcEntity a1 = arcs[i];
-            BoundingBox2D box1 = a1.GetBoundingBox();
-            for (int j = i + 1; j < arcs.Count; j++)
+            ArcCandidate a1 = nearArcs[i];
+            for (int j = i + 1; j < nearArcs.Count; j++)
             {
-                ArcEntity a2 = arcs[j];
-                if (!box1.Intersects(a2.GetBoundingBox()))
+                ArcCandidate a2 = nearArcs[j];
+                if (!a1.Box.Intersects(a2.Box))
                 {
                     continue;
                 }
 
                 foreach (Point2D hit in GeometryMath.IntersectArcs(
-                    a1.Center, a1.Radius, a1.StartAngle, a1.SweepAngle,
-                    a2.Center, a2.Radius, a2.StartAngle, a2.SweepAngle))
+                    a1.Arc.Center, a1.Arc.Radius, a1.Arc.StartAngle, a1.Arc.SweepAngle,
+                    a2.Arc.Center, a2.Arc.Radius, a2.Arc.StartAngle, a2.Arc.SweepAngle))
                 {
                     ConsiderCandidate(hit, SnapType.Intersection, rawWorldPoint, aperture, ref best);
                 }
             }
         }
+    }
+
+    private static bool AreAdjacentPolylineSegments(int i, int j, PolylineEntity poly)
+    {
+        if (Math.Abs(i - j) == 1)
+        {
+            return true;
+        }
+
+        if (poly.IsClosed && poly.Vertices.Count >= 3)
+        {
+            int lastSeg = poly.Vertices.Count - 1;
+            return (i == 0 && j == lastSeg) || (j == 0 && i == lastSeg);
+        }
+
+        return false;
     }
 
     private static void EvaluatePerpendicularSnaps(

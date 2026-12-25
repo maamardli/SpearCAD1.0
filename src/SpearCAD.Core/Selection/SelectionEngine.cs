@@ -106,7 +106,8 @@ public static class SelectionEngine
 
         if (entity.GroupId is not Guid groupId)
         {
-            return [entity];
+            CadLayer singleLayer = document.GetEffectiveLayer(entity);
+            return singleLayer.IsVisible && !singleLayer.IsLocked ? [entity] : [];
         }
 
         var members = new List<CadEntity>();
@@ -126,7 +127,7 @@ public static class SelectionEngine
             members.Add(candidate);
         }
 
-        return members.Count > 0 ? members : [entity];
+        return members;
     }
 
     /// <summary>
@@ -209,10 +210,19 @@ public static class SelectionEngine
         }
 
         IReadOnlyList<Point2D> corners = text.GetBoundingCorners();
-        return GeometryMath.SegmentIntersectsBox(corners[0], corners[1], box) ||
-               GeometryMath.SegmentIntersectsBox(corners[1], corners[2], box) ||
-               GeometryMath.SegmentIntersectsBox(corners[2], corners[3], box) ||
-               GeometryMath.SegmentIntersectsBox(corners[3], corners[0], box);
+        if (GeometryMath.SegmentIntersectsBox(corners[0], corners[1], box) ||
+            GeometryMath.SegmentIntersectsBox(corners[1], corners[2], box) ||
+            GeometryMath.SegmentIntersectsBox(corners[2], corners[3], box) ||
+            GeometryMath.SegmentIntersectsBox(corners[3], corners[0], box))
+        {
+            return true;
+        }
+
+        return GeometryMath.IsPointInPolygon(box.Center, corners) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MinX, box.MinY), corners) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MaxX, box.MinY), corners) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MaxX, box.MaxY), corners) ||
+               GeometryMath.IsPointInPolygon(new Point2D(box.MinX, box.MaxY), corners);
     }
 
     private static bool RectangleIntersectsBox(RectangleEntity rect, BoundingBox2D box)

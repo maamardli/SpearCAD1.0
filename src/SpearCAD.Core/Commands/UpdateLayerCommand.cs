@@ -14,8 +14,9 @@ public sealed class UpdateLayerCommand : ICommandAction
     private readonly CadLayer _targetLayer;
     private readonly CadLayer _before;
     private readonly CadLayer _after;
-    private readonly bool _wasActiveLayer;
-    private readonly List<(CadEntity Entity, string OriginalLayerName)> _affectedEntities;
+    private bool _hasCaptured;
+    private bool _wasActiveLayer;
+    private List<(CadEntity Entity, string OriginalLayerName)> _affectedEntities = [];
 
     public UpdateLayerCommand(
         CadDocument document,
@@ -53,12 +54,6 @@ public sealed class UpdateLayerCommand : ICommandAction
         _after = updatedState.Clone();
         _after.Name = trimmedNewName;
 
-        _wasActiveLayer = string.Equals(document.ActiveLayerName, targetLayer.Name, StringComparison.OrdinalIgnoreCase);
-        _affectedEntities = document.Entities
-            .Where(e => string.Equals(e.LayerName, targetLayer.Name, StringComparison.OrdinalIgnoreCase))
-            .Select(e => (e, e.LayerName))
-            .ToList();
-
         Description = description;
     }
 
@@ -66,6 +61,16 @@ public sealed class UpdateLayerCommand : ICommandAction
 
     public void Execute()
     {
+        if (!_hasCaptured)
+        {
+            _wasActiveLayer = string.Equals(_document.ActiveLayerName, _before.Name, StringComparison.OrdinalIgnoreCase);
+            _affectedEntities = _document.Entities
+                .Where(e => string.Equals(e.LayerName, _before.Name, StringComparison.OrdinalIgnoreCase))
+                .Select(e => (e, e.LayerName))
+                .ToList();
+            _hasCaptured = true;
+        }
+
         CopyProperties(_after, _targetLayer);
 
         if (!string.Equals(_before.Name, _after.Name, StringComparison.Ordinal))
@@ -86,14 +91,17 @@ public sealed class UpdateLayerCommand : ICommandAction
     {
         CopyProperties(_before, _targetLayer);
 
-        foreach ((CadEntity entity, string originalLayerName) in _affectedEntities)
+        if (!string.Equals(_before.Name, _after.Name, StringComparison.Ordinal))
         {
-            entity.LayerName = originalLayerName;
-        }
+            foreach ((CadEntity entity, string originalLayerName) in _affectedEntities)
+            {
+                entity.LayerName = originalLayerName;
+            }
 
-        if (_wasActiveLayer || string.Equals(_document.ActiveLayerName, _after.Name, StringComparison.OrdinalIgnoreCase))
-        {
-            _document.ActiveLayerName = _before.Name;
+            if (_wasActiveLayer || string.Equals(_document.ActiveLayerName, _after.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                _document.ActiveLayerName = _before.Name;
+            }
         }
     }
 

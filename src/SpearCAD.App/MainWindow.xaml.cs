@@ -50,10 +50,13 @@ public partial class MainWindow : Window
         };
 
         _viewModel.PromptOpenFile = ShowOpenFileDialog;
+        _viewModel.PromptImportDxfFile = ShowImportDxfFileDialog;
         _viewModel.PromptSaveFile = ShowSaveFileDialog;
         _viewModel.PromptExportOptions = ShowExportOptionsDialog;
         _viewModel.PromptPdfExportOptions = ShowPdfExportDialog;
         _viewModel.PromptExportFile = ShowExportFileDialog;
+        _viewModel.ShowMetreSummaryDialog = ShowMetreDialog;
+        _viewModel.ShowHelpDialog = ShowHelpDialogWindow;
         _viewModel.PromptTextInput = ShowTextInputDialog;
         _viewModel.PromptLayerProperties = ShowLayerPropertiesDialog;
         _viewModel.PromptConfirmDeleteLayer = ConfirmDeleteLayerWithEntities;
@@ -258,6 +261,35 @@ public partial class MainWindow : Window
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
 
+    private string? ShowImportDxfFileDialog()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = _viewModel.Loc["File_DxfFilter"],
+            DefaultExt = DxfSerializer.FileExtension
+        };
+
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private void ShowMetreDialog(SpearCAD.Core.Analysis.QuantityTakeoffReport report)
+    {
+        var dialog = new MetreSummaryDialog(
+            _viewModel.Loc,
+            report,
+            _viewModel.SuggestExportBaseNameForDialogs())
+        {
+            Owner = this
+        };
+        dialog.ShowDialog();
+    }
+
+    private void ShowHelpDialogWindow()
+    {
+        var dialog = new HelpDialog(_viewModel.Loc) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private string? ShowSaveFileDialog(string suggestedFileName)
     {
         var dialog = new SaveFileDialog
@@ -340,6 +372,10 @@ public partial class MainWindow : Window
         {
             switch (e.Key)
             {
+                case Key.F1:
+                    _viewModel.ShowHelpCommand.Execute(null);
+                    e.Handled = true;
+                    return;
                 case Key.F3:
                     _viewModel.ToggleObjectSnapCommand.Execute(null);
                     e.Handled = true;
@@ -373,6 +409,20 @@ public partial class MainWindow : Window
 
         if (!ctrl && !alt && !CanvasViewport.IsTypingDimension)
         {
+            if (e.Key == Key.X && shift)
+            {
+                _viewModel.ExplodeSelectedCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.J)
+            {
+                _viewModel.JoinSelectedCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             string? toolId = e.Key switch
             {
                 Key.L => "Line",
@@ -382,10 +432,15 @@ public partial class MainWindow : Window
                 Key.P => "Polyline",
                 Key.C when shift => "Copy",
                 Key.C => "Circle",
+                Key.A when shift => "Array",
                 Key.A => "Arc",
                 Key.M when shift => "Mirror",
                 Key.M => "Move",
+                Key.S when shift => "Stretch",
+                Key.S => "Scale",
                 Key.O => "Offset",
+                Key.F when shift => "Chamfer",
+                Key.F => "Fillet",
                 Key.T when shift => "Text",
                 Key.T => "Trim",
                 Key.X => "Extend",

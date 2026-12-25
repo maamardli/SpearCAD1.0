@@ -9,11 +9,13 @@ using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Services;
 using SpearCAD.App.Tools;
+using SpearCAD.Core.Analysis;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
+using SpearCAD.Core.Modify;
 using SpearCAD.Core.Samples;
 using SpearCAD.Core.Serialization;
 
@@ -46,14 +48,35 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly DimensionTool _dimensionTool;
     private readonly HatchTool _hatchTool;
     private readonly ArcTool _arcTool;
+    private readonly CircleTool _circleTool;
+    private readonly PolylineTool _polylineTool;
+    private readonly FilletTool _filletTool;
+    private readonly ChamferTool _chamferTool;
+    private readonly ScaleTool _scaleTool;
+    private readonly StretchTool _stretchTool;
+    private readonly ArrayTool _arrayTool;
     private bool _showingLockedWarning;
     private bool _isStatusBannerError;
     private string? _sampleTitleKey;
     private string? _statusBannerMessage;
     private string _offsetDistanceText = "0.20";
     private string _hatchSpacingText = "0.15";
+    private string _hatchAngleText = "0";
+    private string _filletRadiusText = "0.20";
+    private string _chamferDist1Text = "0.20";
+    private string _chamferDist2Text = "0.20";
+    private string _arrayRowsText = "2";
+    private string _arrayColsText = "3";
+    private string _arrayRowSpacingText = "1.00";
+    private string _arrayColSpacingText = "1.00";
+    private string _arrayPolarCountText = "6";
+    private string _arrayPolarAngleText = "360";
     private bool _updatingOffsetText;
     private bool _updatingHatchText;
+    private bool _updatingHatchAngleText;
+    private bool _updatingFilletText;
+    private bool _updatingChamferText;
+    private bool _updatingArrayText;
 
     [ObservableProperty]
     private CadDocument _document;
@@ -98,6 +121,15 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isInspectorVisible = true;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportPngCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportSvgCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportPdfCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportDxfCommand))]
+    private bool _isExporting;
+
+    private bool CanExport => !IsExporting;
+
+    [ObservableProperty]
     private bool _isCommandHistoryExpanded;
 
     [ObservableProperty]
@@ -117,10 +149,13 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<LayerItemViewModel> Layers { get; } = [];
 
     public Func<string?>? PromptOpenFile { get; set; }
+    public Func<string?>? PromptImportDxfFile { get; set; }
     public Func<string, string?>? PromptSaveFile { get; set; }
     public Func<bool, ExportOptions?>? PromptExportOptions { get; set; }
     public Func<string, PdfExportOptions?>? PromptPdfExportOptions { get; set; }
     public Func<string, string, string, string?>? PromptExportFile { get; set; }
+    public Action<QuantityTakeoffReport>? ShowMetreSummaryDialog { get; set; }
+    public Action? ShowHelpDialog { get; set; }
     public Func<TextDialogInput?, TextDialogInput?>? PromptTextInput { get; set; }
     public Func<CadLayer?, IReadOnlyCollection<string>, LayerDialogResult?>? PromptLayerProperties { get; set; }
     public Func<string, int, bool>? PromptConfirmDeleteLayer { get; set; }
@@ -167,13 +202,71 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(IsHatchSolid));
             OnPropertyChanged(nameof(IsHatchDiag45));
             OnPropertyChanged(nameof(IsHatchGrid));
+            OnPropertyChanged(nameof(SelectedHatchPattern));
             OnPropertyChanged(nameof(IsHatchSpacingEnabled));
             if (!_updatingHatchText)
             {
                 _hatchSpacingText = _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
                 OnPropertyChanged(nameof(HatchSpacingText));
-                BumpRenderVersion();
             }
+            if (!_updatingHatchAngleText)
+            {
+                _hatchAngleText = _hatchTool.AngleDegrees.ToString("0.#", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(HatchAngleText));
+            }
+            BumpRenderVersion();
+        };
+
+        _filletTool = new FilletTool();
+        _filletTool.OptionsChanged += (_, _) =>
+        {
+            if (!_updatingFilletText)
+            {
+                _filletRadiusText = _filletTool.Radius.ToString("0.00", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(FilletRadiusText));
+            }
+            BumpRenderVersion();
+        };
+
+        _chamferTool = new ChamferTool();
+        _chamferTool.OptionsChanged += (_, _) =>
+        {
+            if (!_updatingChamferText)
+            {
+                _chamferDist1Text = _chamferTool.Distance1.ToString("0.00", CultureInfo.InvariantCulture);
+                _chamferDist2Text = _chamferTool.Distance2.ToString("0.00", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(ChamferDist1Text));
+                OnPropertyChanged(nameof(ChamferDist2Text));
+            }
+            BumpRenderVersion();
+        };
+
+        _scaleTool = new ScaleTool();
+        _stretchTool = new StretchTool();
+
+        _arrayTool = new ArrayTool();
+        _arrayTool.OptionsChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsArrayRectangular));
+            OnPropertyChanged(nameof(IsArrayPolar));
+            OnPropertyChanged(nameof(ArrayRotateItems));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            if (!_updatingArrayText)
+            {
+                _arrayRowsText = _arrayTool.Rows.ToString(CultureInfo.InvariantCulture);
+                _arrayColsText = _arrayTool.Columns.ToString(CultureInfo.InvariantCulture);
+                _arrayRowSpacingText = _arrayTool.RowSpacing.ToString("0.00", CultureInfo.InvariantCulture);
+                _arrayColSpacingText = _arrayTool.ColumnSpacing.ToString("0.00", CultureInfo.InvariantCulture);
+                _arrayPolarCountText = _arrayTool.PolarCount.ToString(CultureInfo.InvariantCulture);
+                _arrayPolarAngleText = _arrayTool.PolarTotalAngle.ToString("0.#", CultureInfo.InvariantCulture);
+                OnPropertyChanged(nameof(ArrayRowsText));
+                OnPropertyChanged(nameof(ArrayColsText));
+                OnPropertyChanged(nameof(ArrayRowSpacingText));
+                OnPropertyChanged(nameof(ArrayColSpacingText));
+                OnPropertyChanged(nameof(ArrayPolarCountText));
+                OnPropertyChanged(nameof(ArrayPolarAngleText));
+            }
+            BumpRenderVersion();
         };
 
         _arcTool = new ArcTool();
@@ -185,14 +278,34 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(ActiveToolPrompt));
         };
 
+        _circleTool = new CircleTool();
+        _circleTool.OptionsChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsCircleRadiusMode));
+            OnPropertyChanged(nameof(IsCircleDiameterMode));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            BumpRenderVersion();
+        };
+
+        _polylineTool = new PolylineTool();
+        _polylineTool.StateChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CanClosePolyline));
+            OnPropertyChanged(nameof(CanFinishPolyline));
+            OnPropertyChanged(nameof(CanUndoPolylineVertex));
+            CloseActivePolylineCommand.NotifyCanExecuteChanged();
+            FinishActivePolylineCommand.NotifyCanExecuteChanged();
+            UndoActivePolylineVertexCommand.NotifyCanExecuteChanged();
+        };
+
         _tools = new Dictionary<string, IDrawingTool>(StringComparer.OrdinalIgnoreCase)
         {
             ["Select"] = new SelectTool(),
             ["Pan"] = new PanTool(),
             ["Line"] = new LineTool(),
             ["Rectangle"] = new RectangleTool(),
-            ["Polyline"] = new PolylineTool(),
-            ["Circle"] = new CircleTool(),
+            ["Polyline"] = _polylineTool,
+            ["Circle"] = _circleTool,
             ["Arc"] = _arcTool,
             ["Move"] = new MoveTool(),
             ["Copy"] = new CopyTool(),
@@ -201,6 +314,11 @@ public sealed partial class MainViewModel : ObservableObject
             ["Offset"] = _offsetTool,
             ["Trim"] = new TrimTool(),
             ["Extend"] = new ExtendTool(),
+            ["Fillet"] = _filletTool,
+            ["Chamfer"] = _chamferTool,
+            ["Scale"] = _scaleTool,
+            ["Stretch"] = _stretchTool,
+            ["Array"] = _arrayTool,
             ["Dimension"] = _dimensionTool,
             ["Text"] = new TextTool(),
             ["Hatch"] = _hatchTool
@@ -210,6 +328,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         _document = CadDocument.CreateDefault();
         _activeTool = _tools["Select"];
+        RebuildHatchPatternChoices();
         RebuildLayers();
     }
 
@@ -472,10 +591,35 @@ public sealed partial class MainViewModel : ObservableObject
         _ => Loc["Opt_DimAligned"]
     };
 
+    public sealed record HatchPatternOption(HatchPattern Pattern, string Label);
+
+    public ObservableCollection<HatchPatternOption> HatchPatternChoices { get; } = [];
+
+    private void RebuildHatchPatternChoices()
+    {
+        HatchPattern current = _hatchTool.Pattern;
+        HatchPatternChoices.Clear();
+        foreach (HatchPattern p in Enum.GetValues<HatchPattern>())
+        {
+            HatchPatternChoices.Add(new HatchPatternOption(p, LocalizeHatchPattern(p)));
+        }
+
+        if (_hatchTool.Pattern != current)
+        {
+            _hatchTool.Pattern = current;
+        }
+        OnPropertyChanged(nameof(SelectedHatchPattern));
+    }
+
     private string LocalizeHatchPattern(HatchPattern pattern) => pattern switch
     {
         HatchPattern.Diagonal45 => Loc["Opt_HatchDiag45"],
         HatchPattern.CrossGrid => Loc["Opt_HatchGrid"],
+        HatchPattern.ReinforcedConcrete => Loc["Opt_HatchReinforcedConcrete"],
+        HatchPattern.PlainConcrete => Loc["Opt_HatchPlainConcrete"],
+        HatchPattern.Brick => Loc["Opt_HatchBrick"],
+        HatchPattern.Earth => Loc["Opt_HatchEarth"],
+        HatchPattern.Insulation => Loc["Opt_HatchInsulation"],
         _ => Loc["Opt_HatchSolid"]
     };
 
@@ -493,10 +637,24 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsOffsetTool => ActiveToolId == "Offset";
     public bool IsTrimTool => ActiveToolId == "Trim";
     public bool IsExtendTool => ActiveToolId == "Extend";
+    public bool IsFilletTool => ActiveToolId == "Fillet";
+    public bool IsChamferTool => ActiveToolId == "Chamfer";
+    public bool IsScaleTool => ActiveToolId == "Scale";
+    public bool IsStretchTool => ActiveToolId == "Stretch";
+    public bool IsArrayTool => ActiveToolId == "Array";
     public bool IsDimensionTool => ActiveToolId == "Dimension";
     public bool IsTextTool => ActiveToolId == "Text";
     public bool IsHatchTool => ActiveToolId == "Hatch";
-    public bool HasContextualOptions => IsOffsetTool || IsDimensionTool || IsHatchTool || IsArcTool;
+    public bool HasContextualOptions =>
+        IsOffsetTool || IsDimensionTool || IsHatchTool || IsArcTool ||
+        IsCircleTool || IsPolylineTool ||
+        IsFilletTool || IsChamferTool || IsArrayTool;
+
+    public bool IsCircleRadiusMode => _circleTool.InputMode == CircleInputMode.Radius;
+    public bool IsCircleDiameterMode => _circleTool.InputMode == CircleInputMode.Diameter;
+    public bool CanClosePolyline => _polylineTool.VertexCount >= 3;
+    public bool CanFinishPolyline => _polylineTool.VertexCount >= 2;
+    public bool CanUndoPolylineVertex => _polylineTool.VertexCount >= 1;
 
     public bool IsArcCenterMode => _arcTool.Mode == ArcCreationMode.CenterStartEnd;
     public bool IsArcThreePointMode => _arcTool.Mode == ArcCreationMode.ThreePoint;
@@ -543,10 +701,253 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    public HatchPattern SelectedHatchPattern
+    {
+        get => _hatchTool.Pattern;
+        set
+        {
+            if (_hatchTool.Pattern != value)
+            {
+                _hatchTool.Pattern = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsHatchSolid));
+                OnPropertyChanged(nameof(IsHatchDiag45));
+                OnPropertyChanged(nameof(IsHatchGrid));
+                OnPropertyChanged(nameof(IsHatchSpacingEnabled));
+                BumpRenderVersion();
+            }
+        }
+    }
+
     public bool IsHatchSolid => _hatchTool.Pattern == HatchPattern.Solid;
     public bool IsHatchDiag45 => _hatchTool.Pattern == HatchPattern.Diagonal45;
     public bool IsHatchGrid => _hatchTool.Pattern == HatchPattern.CrossGrid;
     public bool IsHatchSpacingEnabled => !IsHatchSolid;
+
+    public string HatchAngleText
+    {
+        get => _hatchAngleText;
+        set
+        {
+            _hatchAngleText = value;
+            OnPropertyChanged();
+
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed))
+            {
+                _updatingHatchAngleText = true;
+                try
+                {
+                    _hatchTool.AngleDegrees = parsed;
+                }
+                finally
+                {
+                    _updatingHatchAngleText = false;
+                }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string FilletRadiusText
+    {
+        get => _filletRadiusText;
+        set
+        {
+            _filletRadiusText = value;
+            OnPropertyChanged();
+
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
+                parsed >= 0.0)
+            {
+                _updatingFilletText = true;
+                try
+                {
+                    _filletTool.Radius = parsed;
+                }
+                finally
+                {
+                    _updatingFilletText = false;
+                }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ChamferDist1Text
+    {
+        get => _chamferDist1Text;
+        set
+        {
+            _chamferDist1Text = value;
+            OnPropertyChanged();
+
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
+                parsed >= 0.0)
+            {
+                _updatingChamferText = true;
+                try
+                {
+                    _chamferTool.Distance1 = parsed;
+                }
+                finally
+                {
+                    _updatingChamferText = false;
+                }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ChamferDist2Text
+    {
+        get => _chamferDist2Text;
+        set
+        {
+            _chamferDist2Text = value;
+            OnPropertyChanged();
+
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
+                parsed >= 0.0)
+            {
+                _updatingChamferText = true;
+                try
+                {
+                    _chamferTool.Distance2 = parsed;
+                }
+                finally
+                {
+                    _updatingChamferText = false;
+                }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public bool IsArrayRectangular => !_arrayTool.IsPolar;
+    public bool IsArrayPolar => _arrayTool.IsPolar;
+
+    public bool ArrayRotateItems
+    {
+        get => _arrayTool.RotateItems;
+        set
+        {
+            if (_arrayTool.RotateItems != value)
+            {
+                _arrayTool.RotateItems = value;
+                OnPropertyChanged();
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayRowsText
+    {
+        get => _arrayRowsText;
+        set
+        {
+            _arrayRowsText = value;
+            OnPropertyChanged();
+            if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int rows) && rows >= 1)
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.Rows = rows; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayColsText
+    {
+        get => _arrayColsText;
+        set
+        {
+            _arrayColsText = value;
+            OnPropertyChanged();
+            if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int cols) && cols >= 1)
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.Columns = cols; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayRowSpacingText
+    {
+        get => _arrayRowSpacingText;
+        set
+        {
+            _arrayRowSpacingText = value;
+            OnPropertyChanged();
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed))
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.RowSpacing = parsed; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayColSpacingText
+    {
+        get => _arrayColSpacingText;
+        set
+        {
+            _arrayColSpacingText = value;
+            OnPropertyChanged();
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed))
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.ColumnSpacing = parsed; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayPolarCountText
+    {
+        get => _arrayPolarCountText;
+        set
+        {
+            _arrayPolarCountText = value;
+            OnPropertyChanged();
+            if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) && count >= 2)
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.PolarCount = count; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
+
+    public string ArrayPolarAngleText
+    {
+        get => _arrayPolarAngleText;
+        set
+        {
+            _arrayPolarAngleText = value;
+            OnPropertyChanged();
+            string normalized = value.Trim().Replace(',', '.');
+            if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+                double.IsFinite(parsed) &&
+                Math.Abs(parsed) > 1e-6)
+            {
+                _updatingArrayText = true;
+                try { _arrayTool.PolarTotalAngle = parsed; } finally { _updatingArrayText = false; }
+                BumpRenderVersion();
+            }
+        }
+    }
 
     public string HatchSpacingText
     {
@@ -606,8 +1007,28 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _offsetDistanceText = _offsetTool.Distance.ToString("0.00", CultureInfo.InvariantCulture);
         _hatchSpacingText = _hatchTool.Spacing.ToString("0.00", CultureInfo.InvariantCulture);
+        _hatchAngleText = _hatchTool.AngleDegrees.ToString("0.#", CultureInfo.InvariantCulture);
+        _filletRadiusText = _filletTool.Radius.ToString("0.00", CultureInfo.InvariantCulture);
+        _chamferDist1Text = _chamferTool.Distance1.ToString("0.00", CultureInfo.InvariantCulture);
+        _chamferDist2Text = _chamferTool.Distance2.ToString("0.00", CultureInfo.InvariantCulture);
+        _arrayRowsText = _arrayTool.Rows.ToString(CultureInfo.InvariantCulture);
+        _arrayColsText = _arrayTool.Columns.ToString(CultureInfo.InvariantCulture);
+        _arrayRowSpacingText = _arrayTool.RowSpacing.ToString("0.00", CultureInfo.InvariantCulture);
+        _arrayColSpacingText = _arrayTool.ColumnSpacing.ToString("0.00", CultureInfo.InvariantCulture);
+        _arrayPolarCountText = _arrayTool.PolarCount.ToString(CultureInfo.InvariantCulture);
+        _arrayPolarAngleText = _arrayTool.PolarTotalAngle.ToString("0.#", CultureInfo.InvariantCulture);
         OnPropertyChanged(nameof(OffsetDistanceText));
         OnPropertyChanged(nameof(HatchSpacingText));
+        OnPropertyChanged(nameof(HatchAngleText));
+        OnPropertyChanged(nameof(FilletRadiusText));
+        OnPropertyChanged(nameof(ChamferDist1Text));
+        OnPropertyChanged(nameof(ChamferDist2Text));
+        OnPropertyChanged(nameof(ArrayRowsText));
+        OnPropertyChanged(nameof(ArrayColsText));
+        OnPropertyChanged(nameof(ArrayRowSpacingText));
+        OnPropertyChanged(nameof(ArrayColSpacingText));
+        OnPropertyChanged(nameof(ArrayPolarCountText));
+        OnPropertyChanged(nameof(ArrayPolarAngleText));
         BumpRenderVersion();
     }
 
@@ -621,6 +1042,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnSelectedEntitiesChanged(IReadOnlyList<CadEntity> value)
     {
+        _arrayTool.SyncSelection(value);
         NotifySelectionProperties();
     }
 
@@ -783,6 +1205,59 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void SetCircleInputMode(string modeName)
+    {
+        if (Enum.TryParse(modeName, ignoreCase: true, out CircleInputMode mode))
+        {
+            _circleTool.InputMode = mode;
+            OnPropertyChanged(nameof(IsCircleRadiusMode));
+            OnPropertyChanged(nameof(IsCircleDiameterMode));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanClosePolyline))]
+    private void CloseActivePolyline()
+    {
+        _polylineTool.ClosePolyline(CreateViewModelToolContext());
+    }
+
+    [RelayCommand(CanExecute = nameof(CanFinishPolyline))]
+    private void FinishActivePolyline()
+    {
+        _polylineTool.FinishOpenPolyline(CreateViewModelToolContext());
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUndoPolylineVertex))]
+    private void UndoActivePolylineVertex()
+    {
+        _polylineTool.UndoLastVertex(CreateViewModelToolContext());
+    }
+
+    private ToolContext CreateViewModelToolContext() => new()
+    {
+        Document = Document,
+        GetWorldHitTolerance = () => 0.1,
+        GetSelectedEntities = () => SelectedEntities,
+        SetSelection = UpdateSelection,
+        ToggleSelection = _ => { },
+        ClearSelection = () => SelectedEntities = Array.Empty<CadEntity>(),
+        IsShiftDown = () => false,
+        WorldToScreen = p => p,
+        ExecuteCommand = ExecuteCommand,
+        CommitEntity = entity =>
+        {
+            ExecuteCommand(new AddEntitiesCommand(Document, [entity], "Polyline"));
+            OnEntityCommitted();
+        },
+        NotifyEntityModified = OnEntityModified,
+        RequestRedraw = BumpRenderVersion,
+        NotifyPromptChanged = OnToolPromptChanged,
+        NotifyLockedLayerBlocked = OnLockedLayerBlocked
+    };
+
+    [RelayCommand]
     private void SetHatchPattern(string patternName)
     {
         if (Enum.TryParse(patternName, ignoreCase: true, out HatchPattern pattern))
@@ -790,6 +1265,131 @@ public sealed partial class MainViewModel : ObservableObject
             _hatchTool.Pattern = pattern;
             BumpRenderVersion();
         }
+    }
+
+    [RelayCommand]
+    private void SetFilletRadiusPreset(string metersText)
+    {
+        string normalized = metersText.Trim().Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+            double.IsFinite(parsed) &&
+            parsed >= 0.0)
+        {
+            _filletTool.Radius = parsed;
+            _filletRadiusText = _filletTool.Radius.ToString("0.00", CultureInfo.InvariantCulture);
+            OnPropertyChanged(nameof(FilletRadiusText));
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand]
+    private void SetChamferPreset(string metersText)
+    {
+        string normalized = metersText.Trim().Replace(',', '.');
+        if (double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) &&
+            double.IsFinite(parsed) &&
+            parsed >= 0.0)
+        {
+            _chamferTool.Distance1 = parsed;
+            _chamferTool.Distance2 = parsed;
+            _chamferDist1Text = parsed.ToString("0.00", CultureInfo.InvariantCulture);
+            _chamferDist2Text = parsed.ToString("0.00", CultureInfo.InvariantCulture);
+            OnPropertyChanged(nameof(ChamferDist1Text));
+            OnPropertyChanged(nameof(ChamferDist2Text));
+            BumpRenderVersion();
+        }
+    }
+
+    [RelayCommand]
+    private void SetArrayMode(string modeName)
+    {
+        _arrayTool.IsPolar = string.Equals(modeName, "Polar", StringComparison.OrdinalIgnoreCase);
+        _arrayTool.SyncSelection(SelectedEntities);
+        OnPropertyChanged(nameof(IsArrayRectangular));
+        OnPropertyChanged(nameof(IsArrayPolar));
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        BumpRenderVersion();
+    }
+
+    [RelayCommand]
+    private void ApplyRectangularArray()
+    {
+        CommitNumericOptionFormatting();
+        var ctx = new ToolContext
+        {
+            Document = Document,
+            GetWorldHitTolerance = () => 0.1,
+            GetSelectedEntities = () => SelectedEntities,
+            SetSelection = UpdateSelection,
+            ToggleSelection = _ => { },
+            ClearSelection = () => SelectedEntities = Array.Empty<CadEntity>(),
+            IsShiftDown = () => false,
+            WorldToScreen = p => p,
+            ExecuteCommand = ExecuteCommand,
+            CommitEntity = _ => { },
+            NotifyEntityModified = OnEntityModified,
+            RequestRedraw = BumpRenderVersion,
+            NotifyPromptChanged = OnToolPromptChanged,
+            NotifyLockedLayerBlocked = OnLockedLayerBlocked
+        };
+
+        if (!_arrayTool.ApplyRectangular(ctx))
+        {
+            _statusBannerMessage = Loc["Prompt_Array_Rect"];
+            _isStatusBannerError = true;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
+        }
+    }
+
+    [RelayCommand]
+    private void ExplodeSelected()
+    {
+        if (ExplodeJoinEngine.TryExplode(Document, SelectedEntities, out ICommandAction? cmd, out IReadOnlyList<CadEntity> created) &&
+            cmd is not null)
+        {
+            CancelCurrentTool();
+            ExecuteCommand(cmd);
+            SelectedEntities = created;
+            _statusBannerMessage = Loc.Format("Status_ExplodeSuccess", created.Count);
+            _isStatusBannerError = false;
+        }
+        else
+        {
+            _statusBannerMessage = Loc["Status_ExplodeNone"];
+            _isStatusBannerError = true;
+        }
+
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
+        BumpRenderVersion();
+    }
+
+    [RelayCommand]
+    private void JoinSelected()
+    {
+        if (ExplodeJoinEngine.TryJoin(
+                Document,
+                SelectedEntities,
+                ExplodeJoinEngine.DefaultJoinTolerance,
+                out ICommandAction? cmd,
+                out IReadOnlyList<CadEntity> created) && cmd is not null)
+        {
+            CancelCurrentTool();
+            ExecuteCommand(cmd);
+            SelectedEntities = created;
+            _statusBannerMessage = Loc.Format("Status_JoinSuccess", created.Count);
+            _isStatusBannerError = false;
+        }
+        else
+        {
+            _statusBannerMessage = Loc["Status_JoinNone"];
+            _isStatusBannerError = true;
+        }
+
+        OnPropertyChanged(nameof(ActiveToolPrompt));
+        OnPropertyChanged(nameof(IsStatusAlert));
+        BumpRenderVersion();
     }
 
     [RelayCommand(CanExecute = nameof(CanGroupSelected))]
@@ -1207,6 +1807,26 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 break;
 
+            case ParsedCommandKind.Explode:
+                ExplodeSelected();
+                summary = ActiveToolPrompt;
+                break;
+
+            case ParsedCommandKind.Join:
+                JoinSelected();
+                summary = ActiveToolPrompt;
+                break;
+
+            case ParsedCommandKind.ShowMetre:
+                ShowMetreSummary();
+                summary = Loc.Format("Cmd_Executed", Loc["Menu_MetreSummary"]);
+                break;
+
+            case ParsedCommandKind.ShowHelp:
+                ShowHelp();
+                summary = Loc.Format("Cmd_Executed", Loc["Menu_HelpGuide"]);
+                break;
+
             default:
                 succeeded = false;
                 summary = Loc.Format("Cmd_Unknown", trimmed);
@@ -1397,16 +2017,94 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void ExportPng() =>
-        ExportDocument(isSvg: false, "File_PngFilter", ".png", CadExportService.ExportToPng);
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private Task ExportPngAsync() =>
+        ExportDocumentAsync(isSvg: false, "File_PngFilter", ".png", CadExportService.ExportToPng);
+
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private Task ExportSvgAsync() =>
+        ExportDocumentAsync(isSvg: true, "File_SvgFilter", ".svg", CadExportService.ExportToSvg);
 
     [RelayCommand]
-    private void ExportSvg() =>
-        ExportDocument(isSvg: true, "File_SvgFilter", ".svg", CadExportService.ExportToSvg);
+    private void ImportDxf()
+    {
+        if (!ConfirmDiscardUnsavedChanges())
+        {
+            return;
+        }
+
+        string? path = PromptImportDxfFile?.Invoke();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            DxfImportResult result = DxfSerializer.LoadFromFile(path);
+            CancelCurrentTool();
+            History.Clear();
+            _sampleTitleKey = null;
+            CurrentFilePath = null;
+            Document = result.Document;
+            _statusBannerMessage = result.SkippedEntityCount > 0
+                ? Loc.Format("Status_DxfImportWithSkipped", result.ImportedEntityCount, result.SkippedEntityCount)
+                : Loc.Format("Status_DxfImportSuccess", result.ImportedEntityCount);
+            _isStatusBannerError = false;
+            OnPropertyChanged(nameof(WindowTitle));
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
+            ZoomExtentsRequested?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_OpenFailed", ex);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private async Task ExportDxfAsync()
+    {
+        string? path = PromptExportFile?.Invoke(Loc["File_DxfFilter"], DxfSerializer.FileExtension, SuggestExportBaseName() + DxfSerializer.FileExtension);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        CadDocument snapshot = CloneDocumentForExport(Document);
+        IsExporting = true;
+        try
+        {
+            await Task.Run(() => DxfSerializer.SaveToFile(snapshot, path)).ConfigureAwait(true);
+            _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+            _isStatusBannerError = false;
+            OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
+        }
+        catch (Exception ex)
+        {
+            ReportOperationError("Error_ExportFailed", ex);
+        }
+        finally
+        {
+            IsExporting = false;
+        }
+    }
 
     [RelayCommand]
-    private void ExportPdf()
+    private void ShowMetreSummary()
+    {
+        QuantityTakeoffReport report = QuantityTakeoffEngine.Compute(Document);
+        ShowMetreSummaryDialog?.Invoke(report);
+    }
+
+    [RelayCommand]
+    private void ShowHelp() => ShowHelpDialog?.Invoke();
+
+    public string SuggestExportBaseNameForDialogs() => SuggestExportBaseName();
+
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private async Task ExportPdfAsync()
     {
         string defaultTitle = _sampleTitleKey switch
         {
@@ -1439,19 +2137,27 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        CadDocument snapshot = CloneDocumentForExport(Document);
+        IsExporting = true;
         try
         {
-            CadExportService.ExportToPdf(Document, path, options);
+            await Task.Run(() => CadExportService.ExportToPdf(snapshot, path, options)).ConfigureAwait(true);
             _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+            _isStatusBannerError = false;
             OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
         }
         catch (Exception ex)
         {
             ReportOperationError("Error_ExportFailed", ex);
         }
+        finally
+        {
+            IsExporting = false;
+        }
     }
 
-    private void ExportDocument(
+    private async Task ExportDocumentAsync(
         bool isSvg,
         string filterKey,
         string extension,
@@ -1479,16 +2185,37 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        CadDocument snapshot = CloneDocumentForExport(Document);
+        IsExporting = true;
         try
         {
-            exporter(Document, path, options);
+            await Task.Run(() => exporter(snapshot, path, options)).ConfigureAwait(true);
             _statusBannerMessage = Loc.Format("Status_ExportSuccess", Path.GetFileName(path));
+            _isStatusBannerError = false;
             OnPropertyChanged(nameof(ActiveToolPrompt));
+            OnPropertyChanged(nameof(IsStatusAlert));
         }
         catch (Exception ex)
         {
             ReportOperationError("Error_ExportFailed", ex);
         }
+        finally
+        {
+            IsExporting = false;
+        }
+    }
+
+    private static CadDocument CloneDocumentForExport(CadDocument source)
+    {
+        var copy = new CadDocument
+        {
+            FormatVersion = source.FormatVersion,
+            Units = source.Units,
+            ActiveLayerName = source.ActiveLayerName,
+            Layers = source.Layers.Select(l => l.Clone()).ToList(),
+            Entities = source.Entities.Select(e => e.Clone()).ToList()
+        };
+        return copy;
     }
 
     private void ReportOperationError(string resourceKey, Exception ex)
@@ -1533,6 +2260,7 @@ public sealed partial class MainViewModel : ObservableObject
         _statusBannerMessage = null;
         _isStatusBannerError = false;
         _showingLockedWarning = false;
+        RebuildHatchPatternChoices();
         OnPropertyChanged(nameof(IsEnglish));
         OnPropertyChanged(nameof(IsFrench));
         OnPropertyChanged(nameof(IsArabic));
@@ -1576,7 +2304,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void SyncAfterHistoryChange()
     {
-        RebuildLayers();
+        SyncLayersInPlaceOrRebuild();
 
         if (SelectedEntities.Count > 0)
         {
@@ -1600,6 +2328,31 @@ public sealed partial class MainViewModel : ObservableObject
         RedoCommand.NotifyCanExecuteChanged();
         NotifySelectionProperties();
         BumpRenderVersion();
+    }
+
+    private void SyncLayersInPlaceOrRebuild()
+    {
+        if (Layers.Count != Document.Layers.Count)
+        {
+            RebuildLayers();
+            return;
+        }
+
+        for (int i = 0; i < Layers.Count; i++)
+        {
+            if (!ReferenceEquals(Layers[i].Model, Document.Layers[i]))
+            {
+                RebuildLayers();
+                return;
+            }
+        }
+
+        for (int i = 0; i < Layers.Count; i++)
+        {
+            LayerItemViewModel vm = Layers[i];
+            vm.IsActive = string.Equals(vm.Name, Document.ActiveLayerName, StringComparison.OrdinalIgnoreCase);
+            vm.SyncFromModel();
+        }
     }
 
     private void RebuildLayers()
@@ -1633,6 +2386,11 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOffsetTool));
         OnPropertyChanged(nameof(IsTrimTool));
         OnPropertyChanged(nameof(IsExtendTool));
+        OnPropertyChanged(nameof(IsFilletTool));
+        OnPropertyChanged(nameof(IsChamferTool));
+        OnPropertyChanged(nameof(IsScaleTool));
+        OnPropertyChanged(nameof(IsStretchTool));
+        OnPropertyChanged(nameof(IsArrayTool));
         OnPropertyChanged(nameof(IsDimensionTool));
         OnPropertyChanged(nameof(IsTextTool));
         OnPropertyChanged(nameof(IsHatchTool));

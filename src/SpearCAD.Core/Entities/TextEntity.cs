@@ -20,14 +20,39 @@ public enum TextAlignment
 public sealed class TextEntity : CadEntity
 {
     private double _textHeight = 0.30;
+    private string _content = string.Empty;
 
     public Point2D InsertionPoint { get; set; }
-    public string Content { get; set; } = string.Empty;
+
+    public string Content
+    {
+        get => _content;
+        set
+        {
+            string next = value ?? string.Empty;
+            if (!string.Equals(_content, next, StringComparison.Ordinal))
+            {
+                _content = next;
+                MeasuredWidthWorld = null;
+            }
+        }
+    }
 
     public double TextHeight
     {
         get => _textHeight;
-        set => _textHeight = Math.Max(0.05, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                double next = Math.Max(0.05, value);
+                if (Math.Abs(_textHeight - next) > 1e-9)
+                {
+                    _textHeight = next;
+                    MeasuredWidthWorld = null;
+                }
+            }
+        }
     }
 
     public double RotationRadians { get; set; }

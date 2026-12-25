@@ -83,6 +83,10 @@
                         </MenuItem>
                         <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_ImportDxf]}"
+                                  Command="{Binding ImportDxfCommand}" />
+                        <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_ExportPng]}"
                                   Command="{Binding ExportPngCommand}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
@@ -91,6 +95,9 @@
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_ExportPdf]}"
                                   Command="{Binding ExportPdfCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_ExportDxf]}"
+                                  Command="{Binding ExportDxfCommand}" />
                         <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
                         <MenuItem Style="{StaticResource DarkMenuItemStyle}"
                                   Header="{Binding Loc[Menu_Exit]}"
@@ -122,6 +129,15 @@
                                   Header="{Binding Loc[Action_Ungroup]}"
                                   InputGestureText="Ctrl+Shift+G"
                                   Command="{Binding UngroupSelectedCommand}" />
+                        <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_Explode]}"
+                                  InputGestureText="Shift+X"
+                                  Command="{Binding ExplodeSelectedCommand}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Action_Join]}"
+                                  InputGestureText="J"
+                                  Command="{Binding JoinSelectedCommand}" />
                     </MenuItem>
 
                     <MenuItem Style="{StaticResource DarkMenuItemStyle}"
@@ -155,6 +171,47 @@
                                   IsCheckable="True"
                                   IsChecked="{Binding IsCommandBarVisible, Mode=TwoWay}" />
                     </MenuItem>
+
+                    <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                              Header="{Binding Loc[Menu_Tools]}">
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_MetreSummary]}"
+                                  Command="{Binding ShowMetreSummaryCommand}" />
+                        <Separator Style="{StaticResource DarkMenuSeparatorStyle}" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Tool_Fillet]}"
+                                  InputGestureText="F"
+                                  Command="{Binding SelectToolCommand}"
+                                  CommandParameter="Fillet" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Tool_Chamfer]}"
+                                  InputGestureText="Shift+F"
+                                  Command="{Binding SelectToolCommand}"
+                                  CommandParameter="Chamfer" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Tool_Scale]}"
+                                  InputGestureText="S"
+                                  Command="{Binding SelectToolCommand}"
+                                  CommandParameter="Scale" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Tool_Stretch]}"
+                                  InputGestureText="Shift+S"
+                                  Command="{Binding SelectToolCommand}"
+                                  CommandParameter="Stretch" />
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Tool_Array]}"
+                                  InputGestureText="Shift+A"
+                                  Command="{Binding SelectToolCommand}"
+                                  CommandParameter="Array" />
+                    </MenuItem>
+
+                    <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                              Header="{Binding Loc[Menu_Help]}">
+                        <MenuItem Style="{StaticResource DarkMenuItemStyle}"
+                                  Header="{Binding Loc[Menu_HelpGuide]}"
+                                  InputGestureText="F1"
+                                  Command="{Binding ShowHelpCommand}" />
+                    </MenuItem>
                 </Menu>
 
                 <!-- Classroom Quick Actions + Light/Dark Toggle + Language Selector -->
@@ -170,8 +227,21 @@
                             Content="{Binding Loc[Action_QuickPdf]}"
                             ToolTip="{Binding Loc[Tip_QuickPdf]}"
                             Padding="8,3"
-                            Margin="2,1,6,1"
+                            Margin="2,1"
                             Command="{Binding ExportPdfCommand}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Metre}"
+                            Content="{Binding Loc[Action_QuickMetre]}"
+                            ToolTip="{Binding Loc[Tip_QuickMetre]}"
+                            Padding="8,3"
+                            Margin="2,1"
+                            Command="{Binding ShowMetreSummaryCommand}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Help}"
+                            ToolTip="{Binding Loc[Tip_Help]}"
+                            Padding="6,3"
+                            Margin="2,1,6,1"
+                            Command="{Binding ShowHelpCommand}" />
 
                     <ToggleButton IsChecked="{Binding IsLightCanvas, Mode=TwoWay}"
                                   Content="{Binding CanvasThemeToggleLabel}"
@@ -334,6 +404,18 @@
                             ToolTip="{Binding Loc[Action_Ungroup]}"
                             Padding="7,4"
                             Command="{Binding UngroupSelectedCommand}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Explode}"
+                            ToolTip="{Binding Loc[Tip_Explode]}"
+                            Padding="7,4"
+                            Command="{Binding ExplodeSelectedCommand}"
+                            IsEnabled="{Binding HasSelectedEntity}" />
+                    <Button Style="{StaticResource ToolbarButtonStyle}"
+                            Tag="{StaticResource Icon_Join}"
+                            ToolTip="{Binding Loc[Tip_Join]}"
+                            Padding="7,4"
+                            Command="{Binding JoinSelectedCommand}"
+                            IsEnabled="{Binding HasSelectedEntity}" />
                     <Button Style="{StaticResource ToolbarButtonStyle}"
                             Tag="{StaticResource Icon_Delete}"
                             Content="{Binding Loc[Action_Delete]}"
@@ -716,6 +798,46 @@
                                          IsChecked="{Binding IsExtendTool, Mode=OneWay}"
                                          Command="{Binding SelectToolCommand}"
                                          CommandParameter="Extend" />
+                            <RadioButton GroupName="DrawingTools"
+                                         Style="{StaticResource CompactRailToolStyle}"
+                                         Tag="{StaticResource Icon_Fillet}"
+                                         ToolTip="{Binding Loc[Tip_Fillet]}"
+                                         AutomationProperties.Name="{Binding Loc[Tool_Fillet]}"
+                                         IsChecked="{Binding IsFilletTool, Mode=OneWay}"
+                                         Command="{Binding SelectToolCommand}"
+                                         CommandParameter="Fillet" />
+                            <RadioButton GroupName="DrawingTools"
+                                         Style="{StaticResource CompactRailToolStyle}"
+                                         Tag="{StaticResource Icon_Chamfer}"
+                                         ToolTip="{Binding Loc[Tip_Chamfer]}"
+                                         AutomationProperties.Name="{Binding Loc[Tool_Chamfer]}"
+                                         IsChecked="{Binding IsChamferTool, Mode=OneWay}"
+                                         Command="{Binding SelectToolCommand}"
+                                         CommandParameter="Chamfer" />
+                            <RadioButton GroupName="DrawingTools"
+                                         Style="{StaticResource CompactRailToolStyle}"
+                                         Tag="{StaticResource Icon_Scale}"
+                                         ToolTip="{Binding Loc[Tip_Scale]}"
+                                         AutomationProperties.Name="{Binding Loc[Tool_Scale]}"
+                                         IsChecked="{Binding IsScaleTool, Mode=OneWay}"
+                                         Command="{Binding SelectToolCommand}"
+                                         CommandParameter="Scale" />
+                            <RadioButton GroupName="DrawingTools"
+                                         Style="{StaticResource CompactRailToolStyle}"
+                                         Tag="{StaticResource Icon_Stretch}"
+                                         ToolTip="{Binding Loc[Tip_Stretch]}"
+                                         AutomationProperties.Name="{Binding Loc[Tool_Stretch]}"
+                                         IsChecked="{Binding IsStretchTool, Mode=OneWay}"
+                                         Command="{Binding SelectToolCommand}"
+                                         CommandParameter="Stretch" />
+                            <RadioButton GroupName="DrawingTools"
+                                         Style="{StaticResource CompactRailToolStyle}"
+                                         Tag="{StaticResource Icon_Array}"
+                                         ToolTip="{Binding Loc[Tip_Array]}"
+                                         AutomationProperties.Name="{Binding Loc[Tool_Array]}"
+                                         IsChecked="{Binding IsArrayTool, Mode=OneWay}"
+                                         Command="{Binding SelectToolCommand}"
+                                         CommandParameter="Array" />
                         </UniformGrid>
 
                         <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="6,5" />
@@ -865,6 +987,68 @@
                                       FontSize="12" />
                         </WrapPanel>
 
+                        <!-- Circle Input Mode Options (R / Ø) -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCircleTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+
+                            <TextBlock Text="{Binding Loc[Opt_CircleInputMode]}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,2,8,2" />
+                            <RadioButton GroupName="CircleInputModes"
+                                         Style="{StaticResource ToolToggleButtonStyle}"
+                                         Content="{Binding Loc[Opt_CircleRadius]}"
+                                         IsChecked="{Binding IsCircleRadiusMode, Mode=OneWay}"
+                                         Command="{Binding SetCircleInputModeCommand}"
+                                         CommandParameter="Radius" />
+                            <RadioButton GroupName="CircleInputModes"
+                                         Style="{StaticResource ToolToggleButtonStyle}"
+                                         Content="{Binding Loc[Opt_CircleDiameter]}"
+                                         IsChecked="{Binding IsCircleDiameterMode, Mode=OneWay}"
+                                         Command="{Binding SetCircleInputModeCommand}"
+                                         CommandParameter="Diameter" />
+                        </WrapPanel>
+
+                        <!-- Polyline Active Options -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPolylineTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+
+                            <Button Style="{StaticResource ToolbarButtonStyle}"
+                                    Content="{Binding Loc[Opt_PolyClose]}"
+                                    Command="{Binding CloseActivePolylineCommand}"
+                                    Padding="10,3"
+                                    Margin="0,2,6,2" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}"
+                                    Content="{Binding Loc[Opt_PolyFinish]}"
+                                    Command="{Binding FinishActivePolylineCommand}"
+                                    Padding="10,3"
+                                    Margin="0,2,6,2" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}"
+                                    Content="{Binding Loc[Opt_PolyUndoVertex]}"
+                                    Command="{Binding UndoActivePolylineVertexCommand}"
+                                    Padding="10,3"
+                                    Margin="0,2" />
+                        </WrapPanel>
+
                         <!-- Arc Mode Options -->
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <WrapPanel.Style>
@@ -904,7 +1088,159 @@
                                           Margin="8,2,0,2" />
                         </WrapPanel>
 
-                        <!-- Hatch Pattern Options -->
+                        <!-- Fillet Options -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFilletTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+
+                            <TextBlock Text="{Binding Loc[Opt_FilletRadius]}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,2,8,2" />
+                            <TextBox Text="{Binding FilletRadiusText, UpdateSourceTrigger=PropertyChanged}"
+                                     FlowDirection="LeftToRight"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Width="68"
+                                     Padding="6,3"
+                                     Background="{StaticResource BgCardBrush}"
+                                     Foreground="{StaticResource AccentBlueBrush}"
+                                     BorderBrush="{StaticResource BorderSubtleBrush}"
+                                     BorderThickness="1"
+                                     Margin="0,2,8,2"
+                                     LostFocus="OnNumericOptionBoxLostFocus"
+                                     PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="0.00" Command="{Binding SetFilletRadiusPresetCommand}" CommandParameter="0" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="0.20" Command="{Binding SetFilletRadiusPresetCommand}" CommandParameter="0.20" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="0.50" Command="{Binding SetFilletRadiusPresetCommand}" CommandParameter="0.50" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="1.00" Command="{Binding SetFilletRadiusPresetCommand}" CommandParameter="1.00" />
+                        </WrapPanel>
+
+                        <!-- Chamfer Options -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChamferTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+
+                            <TextBlock Text="{Binding Loc[Opt_ChamferDist1]}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,2,6,2" />
+                            <TextBox Text="{Binding ChamferDist1Text, UpdateSourceTrigger=PropertyChanged}"
+                                     FlowDirection="LeftToRight"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Width="62"
+                                     Padding="6,3"
+                                     Background="{StaticResource BgCardBrush}"
+                                     Foreground="{StaticResource AccentBlueBrush}"
+                                     BorderBrush="{StaticResource BorderSubtleBrush}"
+                                     BorderThickness="1"
+                                     Margin="0,2,10,2"
+                                     LostFocus="OnNumericOptionBoxLostFocus"
+                                     PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                            <TextBlock Text="{Binding Loc[Opt_ChamferDist2]}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,2,6,2" />
+                            <TextBox Text="{Binding ChamferDist2Text, UpdateSourceTrigger=PropertyChanged}"
+                                     FlowDirection="LeftToRight"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Width="62"
+                                     Padding="6,3"
+                                     Background="{StaticResource BgCardBrush}"
+                                     Foreground="{StaticResource AccentBlueBrush}"
+                                     BorderBrush="{StaticResource BorderSubtleBrush}"
+                                     BorderThickness="1"
+                                     Margin="0,2,8,2"
+                                     LostFocus="OnNumericOptionBoxLostFocus"
+                                     PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="0.20" Command="{Binding SetChamferPresetCommand}" CommandParameter="0.20" />
+                            <Button Style="{StaticResource ToolbarButtonStyle}" Content="0.50" Command="{Binding SetChamferPresetCommand}" CommandParameter="0.50" />
+                        </WrapPanel>
+
+                        <!-- Array Options -->
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsArrayTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+
+                            <TextBlock Text="{Binding Loc[Opt_ArrayMode]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,6,2" />
+                            <RadioButton GroupName="ArrayModes" Style="{StaticResource ToolToggleButtonStyle}" Content="{Binding Loc[Opt_ArrayRect]}" IsChecked="{Binding IsArrayRectangular, Mode=OneWay}" Command="{Binding SetArrayModeCommand}" CommandParameter="Rectangular" />
+                            <RadioButton GroupName="ArrayModes" Style="{StaticResource ToolToggleButtonStyle}" Content="{Binding Loc[Opt_ArrayPolar]}" IsChecked="{Binding IsArrayPolar, Mode=OneWay}" Command="{Binding SetArrayModeCommand}" CommandParameter="Polar" />
+
+                            <Border Width="1" Background="{StaticResource BorderSubtleBrush}" Margin="8,3" />
+
+                            <!-- Rectangular controls -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsArrayRectangular}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{Binding Loc[Opt_ArrayRows]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayRowsText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="44" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <TextBlock Text="{Binding Loc[Opt_ArrayCols]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayColsText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="44" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <TextBlock Text="{Binding Loc[Opt_ArrayRowStep]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayRowSpacingText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="56" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <TextBlock Text="{Binding Loc[Opt_ArrayColStep]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayColSpacingText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="56" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <Button Style="{StaticResource ToolbarButtonStyle}" Content="{Binding Loc[Opt_ArrayApply]}" Command="{Binding ApplyRectangularArrayCommand}" IsEnabled="{Binding HasSelectedEntity}" Padding="10,3" />
+                            </StackPanel>
+
+                            <!-- Polar controls -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsArrayPolar}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="{Binding Loc[Opt_ArrayCount]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayPolarCountText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="46" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <TextBlock Text="{Binding Loc[Opt_ArrayAngle]}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,2,4,2" />
+                                <TextBox Text="{Binding ArrayPolarAngleText, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" FontFamily="Consolas" FontSize="12" Width="56" Padding="4,2" Margin="0,2,8,2" Background="{StaticResource BgCardBrush}" Foreground="{StaticResource AccentBlueBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" LostFocus="OnNumericOptionBoxLostFocus" PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+                                <CheckBox Style="{StaticResource DarkCheckBoxStyle}" IsChecked="{Binding ArrayRotateItems, Mode=TwoWay}" Content="{Binding Loc[Opt_ArrayRotate]}" VerticalAlignment="Center" FontSize="12" />
+                            </StackPanel>
+                        </WrapPanel>
+
+                        <!-- Hatch Pattern Options (NF P 02-001) -->
                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <WrapPanel.Style>
                                 <Style TargetType="WrapPanel">
@@ -922,36 +1258,45 @@
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        VerticalAlignment="Center"
                                        Margin="0,2,8,2" />
-                            <RadioButton GroupName="HatchPatterns"
-                                         Style="{StaticResource ToolToggleButtonStyle}"
-                                         Content="{Binding Loc[Opt_HatchSolid]}"
-                                         IsChecked="{Binding IsHatchSolid, Mode=OneWay}"
-                                         Command="{Binding SetHatchPatternCommand}"
-                                         CommandParameter="Solid" />
-                            <RadioButton GroupName="HatchPatterns"
-                                         Style="{StaticResource ToolToggleButtonStyle}"
-                                         Content="{Binding Loc[Opt_HatchDiag45]}"
-                                         IsChecked="{Binding IsHatchDiag45, Mode=OneWay}"
-                                         Command="{Binding SetHatchPatternCommand}"
-                                         CommandParameter="Diagonal45" />
-                            <RadioButton GroupName="HatchPatterns"
-                                         Style="{StaticResource ToolToggleButtonStyle}"
-                                         Content="{Binding Loc[Opt_HatchGrid]}"
-                                         IsChecked="{Binding IsHatchGrid, Mode=OneWay}"
-                                         Command="{Binding SetHatchPatternCommand}"
-                                         CommandParameter="CrossGrid" />
+                            <ComboBox Width="196"
+                                      VerticalAlignment="Center"
+                                      Margin="0,2,8,2"
+                                      ItemsSource="{Binding HatchPatternChoices}"
+                                      SelectedValuePath="Pattern"
+                                      DisplayMemberPath="Label"
+                                      SelectedValue="{Binding SelectedHatchPattern, Mode=TwoWay}" />
 
                             <TextBlock Text="{Binding Loc[Opt_HatchSpacing]}"
                                        FontSize="12"
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        VerticalAlignment="Center"
-                                       Margin="12,2,8,2" />
+                                       Margin="8,2,6,2" />
                             <TextBox Text="{Binding HatchSpacingText, UpdateSourceTrigger=PropertyChanged}"
                                      IsEnabled="{Binding IsHatchSpacingEnabled}"
                                      FlowDirection="LeftToRight"
                                      FontFamily="Consolas"
                                      FontSize="12"
-                                     Width="68"
+                                     Width="62"
+                                     Padding="6,3"
+                                     Margin="0,2,8,2"
+                                     Background="{StaticResource BgCardBrush}"
+                                     Foreground="{StaticResource AccentBlueBrush}"
+                                     BorderBrush="{StaticResource BorderSubtleBrush}"
+                                     BorderThickness="1"
+                                     LostFocus="OnNumericOptionBoxLostFocus"
+                                     PreviewKeyDown="OnNumericOptionBoxPreviewKeyDown" />
+
+                            <TextBlock Text="{Binding Loc[Opt_HatchAngle]}"
+                                       FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="4,2,6,2" />
+                            <TextBox Text="{Binding HatchAngleText, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsHatchSpacingEnabled}"
+                                     FlowDirection="LeftToRight"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Width="54"
                                      Padding="6,3"
                                      Margin="0,2"
                                      Background="{StaticResource BgCardBrush}"

@@ -4,13 +4,18 @@ using SpearCAD.Core.Geometry;
 namespace SpearCAD.Core.Entities;
 
 /// <summary>
-/// Supported architectural hatch fill patterns.
+/// Supported architectural and NF P 02-001 civil engineering hatch fill patterns.
 /// </summary>
 public enum HatchPattern
 {
     Solid,
     Diagonal45,
-    CrossGrid
+    CrossGrid,
+    ReinforcedConcrete, // NF P 02-001 Béton armé
+    PlainConcrete,      // NF P 02-001 Gros béton / Béton de propreté
+    Brick,              // NF P 02-001 Brique / Maçonnerie
+    Earth,              // NF P 02-001 Terre / Remblai
+    Insulation          // NF P 02-001 Isolation thermique
 }
 
 /// <summary>
@@ -28,7 +33,13 @@ public sealed class HatchEntity : CadEntity
     public double CircleRadius
     {
         get => _circleRadius;
-        set => _circleRadius = Math.Max(0.0, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _circleRadius = Math.Max(0.0, value);
+            }
+        }
     }
 
     public HatchPattern Pattern { get; set; } = HatchPattern.Solid;
@@ -36,7 +47,13 @@ public sealed class HatchEntity : CadEntity
     public double PatternSpacing
     {
         get => _patternSpacing;
-        set => _patternSpacing = Math.Max(0.01, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _patternSpacing = Math.Max(0.01, value);
+            }
+        }
     }
 
     /// <summary>
@@ -113,6 +130,21 @@ public sealed class HatchEntity : CadEntity
     {
         ArgumentNullException.ThrowIfNull(circle);
         return new HatchEntity(circle.Center, circle.Radius, pattern, patternSpacing, patternAngleDegrees);
+    }
+
+    public static HatchEntity FromPolygon(
+        IReadOnlyList<Point2D> vertices,
+        HatchPattern pattern = HatchPattern.Solid,
+        double patternSpacing = 0.15,
+        double patternAngleDegrees = 0.0)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        if (vertices.Count < 3)
+        {
+            throw new ArgumentException("Polygon must contain at least 3 vertices.", nameof(vertices));
+        }
+
+        return new HatchEntity(vertices, pattern, patternSpacing, patternAngleDegrees);
     }
 
     [JsonIgnore]

@@ -122,7 +122,7 @@ public static class TrimEngine
         out TrimResult? result)
     {
         result = null;
-        if (circle.Radius <= 1e-9)
+        if (circle.Radius <= 1e-9 || clickWorldPoint.DistanceTo(circle.Center) <= 1e-9)
         {
             return false;
         }
@@ -189,7 +189,8 @@ public static class TrimEngine
         var remainingArc = new ArcEntity(circle.Center, circle.Radius, cutEndAngle, remainingSweep)
         {
             LayerName = circle.LayerName,
-            ColorOverride = circle.ColorOverride
+            ColorOverride = circle.ColorOverride,
+            GroupId = circle.GroupId
         };
 
         var cutPreview = new ArcEntity(circle.Center, circle.Radius, cutStartAngle, cutSweep);
@@ -223,6 +224,12 @@ public static class TrimEngine
         if (hits.Count == 0)
         {
             return false;
+        }
+
+        // Full 360° arcs should be trimmed like closed circles without treating StartAngle as an artificial cut seam.
+        if (Math.Abs(arc.SweepAngle) >= GeometryMath.TwoPi - 1e-5)
+        {
+            return TryTrimFullCircleArc(arc, hits, clickWorldPoint, out result);
         }
 
         var interiorParams = new List<double>(hits.Count);
@@ -277,6 +284,80 @@ public static class TrimEngine
         var cutPreview = new ArcEntity(arc.Center, arc.Radius, cutStartAngle, cutSweep);
 
         result = new TrimResult(arc, cutStart, cutEnd, replacements, cutPreview);
+        return true;
+    }
+
+    private static bool TryTrimFullCircleArc(
+        ArcEntity arc,
+        List<Point2D> hits,
+        Point2D clickWorldPoint,
+        out TrimResult? result)
+    {
+        result = null;
+        if (hits.Count < 2 || clickWorldPoint.DistanceTo(arc.Center) <= 1e-9)
+        {
+            return false;
+        }
+
+        var angles = new List<double>(hits.Count);
+        foreach (Point2D hit in hits)
+        {
+            angles.Add(GeometryMath.NormalizeAngle((hit - arc.Center).Angle));
+        }
+
+        angles.Sort();
+
+        var unique = new List<double>(angles.Count);
+        foreach (double angle in angles)
+        {
+            if (unique.Count == 0 || angle - unique[^1] > AngleEpsilon)
+            {
+                unique.Add(angle);
+            }
+        }
+
+        while (unique.Count >= 2 && (GeometryMath.TwoPi - (unique[^1] - unique[0])) <= AngleEpsilon)
+        {
+            unique.RemoveAt(unique.Count - 1);
+        }
+
+        if (unique.Count < 2)
+        {
+            return false;
+        }
+
+        double clickAngle = GeometryMath.NormalizeAngle((clickWorldPoint - arc.Center).Angle);
+        int sectorIndex = unique.Count - 1;
+        if (clickAngle >= unique[0] && clickAngle < unique[^1])
+        {
+            for (int i = 0; i < unique.Count - 1; i++)
+            {
+                if (clickAngle >= unique[i] && clickAngle < unique[i + 1])
+                {
+                    sectorIndex = i;
+                    break;
+                }
+            }
+        }
+
+        double cutStartAngle = unique[sectorIndex];
+        double cutEndAngle = unique[(sectorIndex + 1) % unique.Count];
+        double cutSweep = sectorIndex == unique.Count - 1
+            ? (GeometryMath.TwoPi - cutStartAngle) + cutEndAngle
+            : cutEndAngle - cutStartAngle;
+        double remainingSweep = GeometryMath.TwoPi - cutSweep;
+
+        if (cutSweep <= AngleEpsilon || remainingSweep <= AngleEpsilon)
+        {
+            return false;
+        }
+
+        var remainingArc = CreateSubArc(arc, cutEndAngle, remainingSweep);
+        var cutPreview = new ArcEntity(arc.Center, arc.Radius, cutStartAngle, cutSweep);
+        Point2D cutStart = arc.PointAtAngle(cutStartAngle);
+        Point2D cutEnd = arc.PointAtAngle(cutEndAngle);
+
+        result = new TrimResult(arc, cutStart, cutEnd, [remainingArc], cutPreview);
         return true;
     }
 
@@ -349,7 +430,7 @@ public static class TrimEngine
 
         for (int i = 0; i < edges.Length; i++)
         {
-            if (i != bestIndex)
+            if (i != bestIndex && edges[i].A.DistanceTo(edges[i].B) > 1e-9)
             {
                 untouchedEdges.Add(CreateSubSegment(edges[i].A, edges[i].B, rect));
             }

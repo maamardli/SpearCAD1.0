@@ -13,7 +13,11 @@ public enum ParsedCommandKind
     Redo,
     Delete,
     Group,
-    Ungroup
+    Ungroup,
+    Explode,
+    Join,
+    ShowMetre,
+    ShowHelp
 }
 
 /// <summary>
@@ -159,6 +163,13 @@ public static class CommandParser
         RegisterTool("Offset", "O", "OFFSET", "DECALER", "إزاحة", "ازاحة");
         RegisterTool("Trim", "TR", "TRIM", "AJUSTER", "تقليص", "قص");
         RegisterTool("Extend", "EX", "EXTEND", "PROLONGER", "تمديد");
+        RegisterTool("Fillet", "F", "FILLET", "RACCORD", "توصيل", "ركن");
+        RegisterTool("Chamfer", "CHA", "CHAMFER", "CHANFREIN", "شطف");
+        RegisterTool("Scale", "SC", "SCALE", "ECHELLE", "مقياس", "تحجيم");
+        RegisterTool("Stretch", "ST", "STRETCH", "ETIRER", "مط");
+        RegisterTool("Array", "AR", "ARRAY", "RESEAU", "مصفوفة", "تكرار");
+        RegisterAction(ParsedCommandKind.Explode, "Explode", "EXP", "EXPLODE", "DECOMPOSER", "تفكيك");
+        RegisterAction(ParsedCommandKind.Join, "Join", "J", "JOIN", "JOINDRE", "دمج", "ربط");
         RegisterAction(ParsedCommandKind.Delete, "Delete", "E", "DEL", "ERASE", "DELETE", "EFFACER", "مسح", "حذف");
 
         // Selection, Pan & View
@@ -173,6 +184,8 @@ public static class CommandParser
         RegisterAction(ParsedCommandKind.Redo, "Redo", "REDO", "RETABLIR", "إعادة", "اعادة");
         RegisterAction(ParsedCommandKind.Group, "Group", "G", "GROUP", "GROUPER", "تجميع");
         RegisterAction(ParsedCommandKind.Ungroup, "Ungroup", "UG", "UNGROUP", "DISSOCIER", "فك التجميع");
+        RegisterAction(ParsedCommandKind.ShowMetre, "Metre", "METRE", "QTY", "BOQ", "متري", "كشف", "حساب الكميات");
+        RegisterAction(ParsedCommandKind.ShowHelp, "Help", "HELP", "AIDE", "?", "مساعدة", "اختصارات");
 
         return map;
     }

@@ -3,19 +3,22 @@ using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
+using SpearCAD.Core.Modify;
 
 namespace SpearCAD.App.Tools;
 
 /// <summary>
 /// Interactive single-click Hatch tool: hover previews the pattern inside the smallest enclosing
-/// Rectangle, closed Polyline, or Circle boundary, and clicking commits a reversible <see cref="HatchEntity"/>
-/// on the active layer (ideal for Poteaux columns and hatched walls).
+/// Rectangle, closed Polyline, Circle, OR auto-detected planar boundary from intersecting lines/walls
+/// (AutoCAD BHATCH-style). Supports standard NF P 02-001 civil engineering patterns.
 /// </summary>
 public sealed class HatchTool : IDrawingTool
 {
     private HatchPattern _pattern = HatchPattern.Solid;
     private double _spacing = 0.15;
+    private double _angleDegrees;
     private CadEntity? _hoveredBoundary;
+    private List<Point2D>? _hoveredAutoPolygon;
     private HatchEntity? _preview;
     private string _lastActiveLayerName = CadLayer.DefaultLayerName;
 
@@ -48,6 +51,21 @@ public sealed class HatchTool : IDrawingTool
             if (Math.Abs(_spacing - clamped) > 1e-9)
             {
                 _spacing = clamped;
+                RefreshPreview();
+                OptionsChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    public double AngleDegrees
+    {
+        get => _angleDegrees;
+        set
+        {
+            double normalized = double.IsFinite(value) ? GeometryMath.NormalizeDegrees(value) : 0.0;
+            if (Math.Abs(_angleDegrees - normalized) > 1e-9)
+            {
+                _angleDegrees = normalized;
                 RefreshPreview();
                 OptionsChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -92,13 +110,7 @@ public sealed class HatchTool : IDrawingTool
             return;
         }
 
-        CadEntity? target = FindTargetBoundary(context.Document, worldPoint, context.WorldHitTolerance);
-        if (target is null)
-        {
-            return;
-        }
-
-        HatchEntity? hatch = CreateHatchFromBoundary(target, _pattern, _spacing, context.Document.ActiveLayerName);
+        HatchEntity? hatch = FindTargetHatch(context.Document, worldPoint, context.WorldHitTolerance, _pattern, _spacing, _angleDegrees, context.Document.ActiveLayerName);
         if (hatch is null)
         {
             return;
@@ -106,6 +118,7 @@ public sealed class HatchTool : IDrawingTool
 
         context.CommitEntity(hatch);
         _hoveredBoundary = null;
+        _hoveredAutoPolygon = null;
         _preview = null;
         context.RequestRedraw();
     }
@@ -113,10 +126,7 @@ public sealed class HatchTool : IDrawingTool
     public void OnMouseMove(Point2D worldPoint, ToolContext context)
     {
         _lastActiveLayerName = context.Document.ActiveLayerName;
-        _hoveredBoundary = FindTargetBoundary(context.Document, worldPoint, context.WorldHitTolerance);
-        _preview = _hoveredBoundary is not null
-            ? CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _lastActiveLayerName)
-            : null;
+        UpdateHoverTarget(context.Document, worldPoint, context.WorldHitTolerance, _lastActiveLayerName);
         context.RequestRedraw();
     }
 
@@ -138,15 +148,23 @@ public sealed class HatchTool : IDrawingTool
     public void Cancel(ToolContext context)
     {
         _hoveredBoundary = null;
+        _hoveredAutoPolygon = null;
         _preview = null;
         context.RequestRedraw();
     }
 
     private void RefreshPreview()
     {
-        if (_hoveredBoundary is not null)
+        string layerName = _preview?.LayerName ?? _lastActiveLayerName;
+        if (_hoveredAutoPolygon is { Count: >= 3 })
         {
-            _preview = CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _preview?.LayerName ?? _lastActiveLayerName);
+            var auto = HatchEntity.FromPolygon(_hoveredAutoPolygon, _pattern, _spacing, _angleDegrees);
+            auto.LayerName = layerName;
+            _preview = auto;
+        }
+        else if (_hoveredBoundary is not null)
+        {
+            _preview = CreateHatchFromBoundary(_hoveredBoundary, _pattern, _spacing, _angleDegrees, layerName);
         }
         else
         {
@@ -154,8 +172,99 @@ public sealed class HatchTool : IDrawingTool
         }
     }
 
+    private void UpdateHoverTarget(CadDocument document, Point2D worldPoint, double worldTolerance, string layerName)
+    {
+        _hoveredBoundary = null;
+        _hoveredAutoPolygon = null;
+        _preview = null;
+
+        // Pass 1: exact perimeter hit on closed entity (topmost first).
+        for (int i = document.Entities.Count - 1; i >= 0; i--)
+        {
+            CadEntity entity = document.Entities[i];
+            if (!document.GetEffectiveLayer(entity).IsVisible)
+            {
+                continue;
+            }
+
+            if (IsHatchableBoundary(entity, out double area) && area > 1e-6 && entity.HitTest(worldPoint, worldTolerance))
+            {
+                _hoveredBoundary = entity;
+                _preview = CreateHatchFromBoundary(entity, _pattern, _spacing, _angleDegrees, layerName);
+                return;
+            }
+        }
+
+        // Pass 2: smallest-area enclosing closed entity vs auto-detected planar face between lines/walls.
+        FindSmallestEnclosingCandidate(document, worldPoint, out CadEntity? bestEntity, out double bestArea);
+
+        if (HatchBoundaryFinder.TryFindEnclosingPolygon(document, worldPoint, out List<Point2D> autoPoly))
+        {
+            double autoArea = GeometryMath.ComputePolygonArea(autoPoly);
+            if (autoArea > 1e-6 && (bestEntity is null || autoArea < bestArea - 1e-6))
+            {
+                _hoveredAutoPolygon = autoPoly;
+                var auto = HatchEntity.FromPolygon(autoPoly, _pattern, _spacing, _angleDegrees);
+                auto.LayerName = layerName;
+                _preview = auto;
+                return;
+            }
+        }
+
+        if (bestEntity is not null)
+        {
+            _hoveredBoundary = bestEntity;
+            _preview = CreateHatchFromBoundary(bestEntity, _pattern, _spacing, _angleDegrees, layerName);
+        }
+    }
+
+    public static HatchEntity? FindTargetHatch(
+        CadDocument document,
+        Point2D worldPoint,
+        double worldTolerance,
+        HatchPattern pattern,
+        double spacing,
+        double angleDegrees,
+        string layerName)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        // Pass 1: exact perimeter hit.
+        for (int i = document.Entities.Count - 1; i >= 0; i--)
+        {
+            CadEntity entity = document.Entities[i];
+            if (!document.GetEffectiveLayer(entity).IsVisible)
+            {
+                continue;
+            }
+
+            if (IsHatchableBoundary(entity, out double area) && area > 1e-6 && entity.HitTest(worldPoint, worldTolerance))
+            {
+                return CreateHatchFromBoundary(entity, pattern, spacing, angleDegrees, layerName);
+            }
+        }
+
+        // Pass 2: compare smallest closed entity with auto-detected planar face.
+        FindSmallestEnclosingCandidate(document, worldPoint, out CadEntity? bestEntity, out double bestArea);
+
+        if (HatchBoundaryFinder.TryFindEnclosingPolygon(document, worldPoint, out List<Point2D> autoPoly))
+        {
+            double autoArea = GeometryMath.ComputePolygonArea(autoPoly);
+            if (autoArea > 1e-6 && (bestEntity is null || autoArea < bestArea - 1e-6))
+            {
+                var auto = HatchEntity.FromPolygon(autoPoly, pattern, spacing, angleDegrees);
+                auto.LayerName = layerName;
+                return auto;
+            }
+        }
+
+        return bestEntity is not null
+            ? CreateHatchFromBoundary(bestEntity, pattern, spacing, angleDegrees, layerName)
+            : null;
+    }
+
     /// <summary>
-    /// Finds the best closed boundary for <paramref name="worldPoint"/>: checks perimeter hit topmost-first,
+    /// Finds the best closed boundary entity for <paramref name="worldPoint"/>: checks perimeter hit topmost-first,
     /// then falls back to the smallest-area visible boundary enclosing the point.
     /// </summary>
     public static CadEntity? FindTargetBoundary(CadDocument document, Point2D worldPoint, double worldTolerance)
@@ -177,9 +286,18 @@ public sealed class HatchTool : IDrawingTool
             }
         }
 
-        // Pass 2: smallest-area enclosing boundary (so nested columns inside rooms win).
-        CadEntity? best = null;
-        double bestArea = double.PositiveInfinity;
+        FindSmallestEnclosingCandidate(document, worldPoint, out CadEntity? best, out _);
+        return best;
+    }
+
+    private static void FindSmallestEnclosingCandidate(
+        CadDocument document,
+        Point2D worldPoint,
+        out CadEntity? best,
+        out double bestArea)
+    {
+        best = null;
+        bestArea = double.PositiveInfinity;
 
         foreach (CadEntity entity in document.Entities)
         {
@@ -207,8 +325,6 @@ public sealed class HatchTool : IDrawingTool
                 bestArea = area;
             }
         }
-
-        return best;
     }
 
     private static bool IsHatchableBoundary(CadEntity entity, out double area)
@@ -234,13 +350,14 @@ public sealed class HatchTool : IDrawingTool
         CadEntity boundary,
         HatchPattern pattern,
         double spacing,
+        double angleDegrees,
         string layerName)
     {
         HatchEntity? hatch = boundary switch
         {
-            RectangleEntity rect => HatchEntity.FromRectangle(rect, pattern, spacing),
-            PolylineEntity poly when poly.IsClosed && poly.Vertices.Count >= 3 => HatchEntity.FromClosedPolyline(poly, pattern, spacing),
-            CircleEntity circle => HatchEntity.FromCircle(circle, pattern, spacing),
+            RectangleEntity rect => HatchEntity.FromRectangle(rect, pattern, spacing, angleDegrees),
+            PolylineEntity poly when poly.IsClosed && poly.Vertices.Count >= 3 => HatchEntity.FromClosedPolyline(poly, pattern, spacing, angleDegrees),
+            CircleEntity circle => HatchEntity.FromCircle(circle, pattern, spacing, angleDegrees),
             _ => null
         };
 

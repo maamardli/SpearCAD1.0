@@ -12,8 +12,14 @@ public readonly record struct BoundingBox2D(double MinX, double MinY, double Max
         double.NegativeInfinity,
         double.NegativeInfinity);
 
-    /// <summary>True when the box holds no valid geometry.</summary>
-    public bool IsEmpty => MinX > MaxX || MinY > MaxY;
+    /// <summary>True when the box holds no valid finite geometry.</summary>
+    public bool IsEmpty =>
+        !double.IsFinite(MinX) ||
+        !double.IsFinite(MinY) ||
+        !double.IsFinite(MaxX) ||
+        !double.IsFinite(MaxY) ||
+        MinX > MaxX ||
+        MinY > MaxY;
 
     public double Width => IsEmpty ? 0.0 : MaxX - MinX;
     public double Height => IsEmpty ? 0.0 : MaxY - MinY;
@@ -25,7 +31,10 @@ public readonly record struct BoundingBox2D(double MinX, double MinY, double Max
         ? Point2D.Zero
         : new Point2D((MinX + MaxX) * 0.5, (MinY + MaxY) * 0.5);
 
-    public static BoundingBox2D FromPoint(Point2D p) => new(p.X, p.Y, p.X, p.Y);
+    public static BoundingBox2D FromPoint(Point2D p) =>
+        double.IsFinite(p.X) && double.IsFinite(p.Y)
+            ? new BoundingBox2D(p.X, p.Y, p.X, p.Y)
+            : Empty;
 
     public static BoundingBox2D FromPoints(params ReadOnlySpan<Point2D> points)
     {
@@ -41,6 +50,11 @@ public readonly record struct BoundingBox2D(double MinX, double MinY, double Max
 
         foreach (Point2D p in points)
         {
+            if (!double.IsFinite(p.X) || !double.IsFinite(p.Y))
+            {
+                continue;
+            }
+
             if (p.X < minX) minX = p.X;
             if (p.Y < minY) minY = p.Y;
             if (p.X > maxX) maxX = p.X;
@@ -63,13 +77,21 @@ public readonly record struct BoundingBox2D(double MinX, double MinY, double Max
         return box;
     }
 
-    public BoundingBox2D Union(Point2D p) => IsEmpty
-        ? FromPoint(p)
-        : new BoundingBox2D(
-            Math.Min(MinX, p.X),
-            Math.Min(MinY, p.Y),
-            Math.Max(MaxX, p.X),
-            Math.Max(MaxY, p.Y));
+    public BoundingBox2D Union(Point2D p)
+    {
+        if (!double.IsFinite(p.X) || !double.IsFinite(p.Y))
+        {
+            return this;
+        }
+
+        return IsEmpty
+            ? FromPoint(p)
+            : new BoundingBox2D(
+                Math.Min(MinX, p.X),
+                Math.Min(MinY, p.Y),
+                Math.Max(MaxX, p.X),
+                Math.Max(MaxY, p.Y));
+    }
 
     public BoundingBox2D Union(BoundingBox2D other)
     {

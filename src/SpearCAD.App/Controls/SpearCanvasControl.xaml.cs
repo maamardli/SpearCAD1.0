@@ -21,7 +21,7 @@ namespace SpearCAD.App.Controls;
 /// Integrates 6px selection, Window/Crossing marquees, Grip editing, OSNAP (F3), Ortho (F8),
 /// Grid Snap (F7), and Floating Dynamic Dimension Input.
 /// </summary>
-public partial class SpearCanvasControl : UserControl
+public partial class SpearCanvasControl : UserControl, IDisposable
 {
     private const double ZoomFactorPerWheelNotch = 1.15;
     private const double HitToleranceScreenDips = 6.0;
@@ -40,6 +40,8 @@ public partial class SpearCanvasControl : UserControl
 
     private readonly ViewportCamera _camera = new();
     private CadCanvasRenderer? _renderer;
+    private bool _isDisposed;
+    private bool _redrawRequestedInMove;
     private bool _hasInitializedCamera;
     private bool _isPanning;
     private bool _isSpaceHeld;
@@ -203,6 +205,12 @@ public partial class SpearCanvasControl : UserControl
 
     public void RequestRedraw()
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _redrawRequestedInMove = true;
         UpdateDynamicInputOverlay();
         SkiaSurface.InvalidateVisual();
     }
@@ -252,10 +260,13 @@ public partial class SpearCanvasControl : UserControl
     }
 
     public double MeasureWorldWidth(string text, double textHeightWorld) =>
-        GetRenderer().MeasureWorldWidth(text, textHeightWorld);
+        _isDisposed ? Math.Max(0.05, textHeightWorld) * 0.5 : GetRenderer().MeasureWorldWidth(text, textHeightWorld);
+
+    public void Dispose() => DisposeRenderer();
 
     public void DisposeRenderer()
     {
+        _isDisposed = true;
         _renderer?.Dispose();
         _renderer = null;
     }
@@ -312,6 +323,11 @@ public partial class SpearCanvasControl : UserControl
 
     private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e)
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
         float widthDip = (float)ActualWidth;
         float heightDip = (float)ActualHeight;
         if (widthDip <= 0f || heightDip <= 0f)
@@ -349,6 +365,7 @@ public partial class SpearCanvasControl : UserControl
     {
         Focus();
         Point2D screenPos = ToPoint2D(e.GetPosition(this));
+        _cursorScreen = screenPos;
 
         if (e.ChangedButton == MouseButton.Middle)
         {
@@ -404,7 +421,11 @@ public partial class SpearCanvasControl : UserControl
         }
 
         if (_isTypingDimension &&
-            ActiveTool.GetDynamicInputInfo()?.Mode is DynamicInputMode.OffsetDistance or DynamicInputMode.HatchSpacing)
+            ActiveTool.GetDynamicInputInfo()?.Mode is
+                DynamicInputMode.OffsetDistance or
+                DynamicInputMode.HatchSpacing or
+                DynamicInputMode.FilletRadius or
+                DynamicInputMode.ChamferDistance)
         {
             TryCommitTypedDimension();
         }
@@ -440,12 +461,16 @@ public partial class SpearCanvasControl : UserControl
         Point2D worldPoint = ResolveInputPoint(screenPos);
         CursorWorldMoved?.Invoke(this, worldPoint);
 
+        _redrawRequestedInMove = false;
         if (Document is not null && ActiveTool is not null)
         {
             ActiveTool.OnMouseMove(worldPoint, CreateToolContext());
         }
 
-        RequestRedraw();
+        if (!_redrawRequestedInMove)
+        {
+            RequestRedraw();
+        }
     }
 
     private void OnCanvasMouseUp(object sender, MouseButtonEventArgs e)
@@ -688,7 +713,8 @@ public partial class SpearCanvasControl : UserControl
             apertureWorld,
             options,
             ActiveTool!.BasePoint,
-            ActiveTool.SnapExcludedEntity);
+            ActiveTool.SnapExcludedEntity,
+            ActiveTool.DraftSnapPoints);
 
         _activeSnap = resolution.ObjectSnap;
         return resolution.Point;
@@ -738,6 +764,11 @@ public partial class SpearCanvasControl : UserControl
                 DynamicInputMode.Angle => $"∠: {_dimensionBuffer}_°",
                 DynamicInputMode.OffsetDistance => $"d: {_dimensionBuffer}_ m",
                 DynamicInputMode.HatchSpacing => $"s: {_dimensionBuffer}_ m",
+                DynamicInputMode.FilletRadius => $"R: {_dimensionBuffer}_ m",
+                DynamicInputMode.ChamferDistance => $"D: {_dimensionBuffer}_ m",
+                DynamicInputMode.ScaleFactor => $"×: {_dimensionBuffer}_",
+                DynamicInputMode.CircleRadius => $"R: {_dimensionBuffer}_ m",
+                DynamicInputMode.CircleDiameter => $"Ø: {_dimensionBuffer}_ m",
                 _ => $"L: {_dimensionBuffer}_ m"
             };
         }
@@ -754,6 +785,16 @@ public partial class SpearCanvasControl : UserControl
                     CultureInfo.InvariantCulture, "d = {0:F2} m", info.PrimaryValue),
                 DynamicInputMode.HatchSpacing => string.Format(
                     CultureInfo.InvariantCulture, "s = {0:F2} m", info.PrimaryValue),
+                DynamicInputMode.FilletRadius => string.Format(
+                    CultureInfo.InvariantCulture, "R = {0:F2} m", info.PrimaryValue),
+                DynamicInputMode.ChamferDistance => string.Format(
+                    CultureInfo.InvariantCulture, "D = {0:F2} × {1:F2} m", info.PrimaryValue, info.SecondaryValue ?? info.PrimaryValue),
+                DynamicInputMode.ScaleFactor => string.Format(
+                    CultureInfo.InvariantCulture, "× {0:F2}", info.PrimaryValue),
+                DynamicInputMode.CircleRadius => string.Format(
+                    CultureInfo.InvariantCulture, "R = {0:F2} m", info.PrimaryValue),
+                DynamicInputMode.CircleDiameter => string.Format(
+                    CultureInfo.InvariantCulture, "Ø = {0:F2} m", info.PrimaryValue),
                 _ => string.Format(CultureInfo.InvariantCulture, "{0:F2} m", info.PrimaryValue)
             };
         }

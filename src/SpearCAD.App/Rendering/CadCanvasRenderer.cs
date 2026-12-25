@@ -65,6 +65,8 @@ public sealed class CadCanvasRenderer : IDisposable
     private readonly SKPathEffect _guideDashEffect;
     private readonly SKPathEffect _previewDashEffect;
     private readonly SKPathEffect _textBoxDashEffect;
+    private readonly HashSet<CadEntity> _selectedSetScratch = [];
+    private readonly Dictionary<string, CadLayer> _layerLookupScratch = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
 
     public CadCanvasRenderer()
@@ -124,11 +126,18 @@ public sealed class CadCanvasRenderer : IDisposable
         DrawAdaptiveGrid(canvas, viewportWidthDip, viewportHeightDip, camera, whiteBackground: isLightCanvas);
         DrawWorldAxes(canvas, viewportWidthDip, viewportHeightDip, camera, isLightCanvas);
 
-        var selectedSet = selectedEntities.Count > 0
-            ? new HashSet<CadEntity>(selectedEntities)
-            : null;
+        HashSet<CadEntity>? selectedSet = null;
+        if (selectedEntities.Count > 0)
+        {
+            _selectedSetScratch.Clear();
+            foreach (CadEntity entity in selectedEntities)
+            {
+                _selectedSetScratch.Add(entity);
+            }
+            selectedSet = _selectedSetScratch;
+        }
 
-        DrawDocumentEntities(canvas, document, camera, selectedSet, whiteBackground: isLightCanvas);
+        DrawDocumentEntities(canvas, document, camera, viewportWidthDip, viewportHeightDip, selectedSet, whiteBackground: isLightCanvas, strokeScale: 1.0f, isExport: false);
 
         // Draw Grip Points only when SelectTool is active (no drawing command active).
         if (selectedEntities.Count > 0 && activeTool is SelectTool selectTool)
@@ -136,7 +145,7 @@ public sealed class CadCanvasRenderer : IDisposable
             DrawGripHandles(canvas, document, selectedEntities, selectTool.ActiveGrip, camera);
         }
 
-        if (activeTool is SelectTool { ActiveMarquee: SelectionMarquee marquee })
+        if (activeTool?.ActiveMarquee is SelectionMarquee marquee)
         {
             DrawSelectionMarquee(canvas, marquee, camera);
         }
@@ -189,7 +198,7 @@ public sealed class CadCanvasRenderer : IDisposable
             DrawAdaptiveGrid(canvas, width, height, camera, whiteBackground);
         }
 
-        DrawDocumentEntities(canvas, document, camera, selectedSet: null, whiteBackground, strokeScale);
+        DrawDocumentEntities(canvas, document, camera, width, height, selectedSet: null, whiteBackground, strokeScale, isExport: true);
     }
 
     private void DrawAdaptiveGrid(
@@ -315,16 +324,53 @@ public sealed class CadCanvasRenderer : IDisposable
         SKCanvas canvas,
         CadDocument document,
         ViewportCamera camera,
+        float viewportWidth,
+        float viewportHeight,
         HashSet<CadEntity>? selectedSet,
         bool whiteBackground = false,
-        float strokeScale = 1.0f)
+        float strokeScale = 1.0f,
+        bool isExport = false)
     {
+        _layerLookupScratch.Clear();
+        CadLayer? defaultLayer = null;
+        foreach (CadLayer l in document.Layers)
+        {
+            _layerLookupScratch[l.Name] = l;
+            if (defaultLayer is null && string.Equals(l.Name, CadLayer.DefaultLayerName, StringComparison.OrdinalIgnoreCase))
+            {
+                defaultLayer = l;
+            }
+        }
+
+        BoundingBox2D viewportBounds = BoundingBox2D.Empty;
+        if (!isExport && viewportWidth > 1f && viewportHeight > 1f)
+        {
+            Matrix2D s2w = camera.ScreenToWorld;
+            Point2D p1 = s2w.Transform(new Point2D(0, 0));
+            Point2D p2 = s2w.Transform(new Point2D(viewportWidth, viewportHeight));
+            double margin = Math.Max(1.0, 40.0 / Math.Max(camera.Zoom, 0.1));
+            viewportBounds = BoundingBox2D.FromPoints(p1, p2).Inflate(margin);
+        }
+
         foreach (CadEntity entity in document.Entities)
         {
-            CadLayer layer = document.GetEffectiveLayer(entity);
+            if (!_layerLookupScratch.TryGetValue(entity.LayerName ?? string.Empty, out CadLayer? layer))
+            {
+                layer = defaultLayer ?? document.GetEffectiveLayer(entity);
+            }
+
             if (!layer.IsVisible)
             {
                 continue;
+            }
+
+            if (!isExport && !viewportBounds.IsEmpty)
+            {
+                BoundingBox2D entityBox = entity.GetBoundingBox();
+                if (!entityBox.IsEmpty && !entityBox.Intersects(viewportBounds))
+                {
+                    continue;
+                }
             }
 
             if (selectedSet is not null && selectedSet.Contains(entity))
@@ -339,7 +385,7 @@ public sealed class CadCanvasRenderer : IDisposable
                 }
                 else
                 {
-                    DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: false);
+                    DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: false, isPreview: false, isExport: false);
                 }
             }
 
@@ -349,7 +395,7 @@ public sealed class CadCanvasRenderer : IDisposable
             _strokePaint.StrokeWidth = (float)Math.Clamp(layer.LineWeight * 5.0, 1.0, 4.0) * strokeScale;
             _strokePaint.PathEffect = GetDashEffect(layer.LineType);
 
-            DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: true);
+            DrawEntityGeometry(canvas, entity, camera, _strokePaint, drawTextContent: true, isPreview: false, isExport: isExport);
             _strokePaint.PathEffect = null;
         }
     }
@@ -540,7 +586,8 @@ public sealed class CadCanvasRenderer : IDisposable
         ViewportCamera camera,
         SKPaint paint,
         bool drawTextContent,
-        bool isPreview = false)
+        bool isPreview = false,
+        bool isExport = false)
     {
         Matrix2D w2s = camera.WorldToScreen;
 
@@ -635,7 +682,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
             case DimensionEntity dim:
             {
-                DrawDimensionEntity(canvas, dim, camera, paint, drawTextContent);
+                DrawDimensionEntity(canvas, dim, camera, paint, drawTextContent, isExport);
                 break;
             }
 
@@ -647,7 +694,7 @@ public sealed class CadCanvasRenderer : IDisposable
 
             case HatchEntity hatch:
             {
-                DrawHatchEntity(canvas, hatch, camera, paint, drawTextContent, isPreview);
+                DrawHatchEntity(canvas, hatch, camera, paint, drawTextContent, isPreview, isExport);
                 break;
             }
         }
@@ -659,7 +706,8 @@ public sealed class CadCanvasRenderer : IDisposable
         ViewportCamera camera,
         SKPaint paint,
         bool drawTextContent,
-        bool isPreview)
+        bool isPreview,
+        bool isExport)
     {
         Matrix2D w2s = camera.WorldToScreen;
         using var boundaryPath = new SKPath();
@@ -710,12 +758,35 @@ public sealed class CadCanvasRenderer : IDisposable
                 break;
 
             case HatchPattern.Diagonal45:
-                DrawClippedHatchLines(canvas, hatch, camera, paint, 45.0 + hatch.PatternAngleDegrees);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 45.0 + hatch.PatternAngleDegrees, isExport);
                 break;
 
             case HatchPattern.CrossGrid:
-                DrawClippedHatchLines(canvas, hatch, camera, paint, hatch.PatternAngleDegrees);
-                DrawClippedHatchLines(canvas, hatch, camera, paint, 90.0 + hatch.PatternAngleDegrees);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, hatch.PatternAngleDegrees, isExport);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 90.0 + hatch.PatternAngleDegrees, isExport);
+                break;
+
+            case HatchPattern.ReinforcedConcrete:
+                // NF P 02-001 Béton armé: paired double 45° lines with lighter 135° cross-hatching.
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 45.0 + hatch.PatternAngleDegrees, isExport, phaseOffsetFraction: 0.0, widthFactor: 0.72f);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 45.0 + hatch.PatternAngleDegrees, isExport, phaseOffsetFraction: 0.22, widthFactor: 0.72f);
+                DrawClippedHatchLines(canvas, hatch, camera, paint, 135.0 + hatch.PatternAngleDegrees, isExport, phaseOffsetFraction: 0.0, widthFactor: 0.45f, spacingScale: 1.5);
+                break;
+
+            case HatchPattern.PlainConcrete:
+                DrawPlainConcreteHatch(canvas, hatch, camera, paint, isExport);
+                break;
+
+            case HatchPattern.Brick:
+                DrawBrickHatch(canvas, hatch, camera, paint, isExport);
+                break;
+
+            case HatchPattern.Earth:
+                DrawEarthHatch(canvas, hatch, camera, paint, isExport);
+                break;
+
+            case HatchPattern.Insulation:
+                DrawInsulationHatch(canvas, hatch, camera, paint, isExport);
                 break;
         }
 
@@ -725,7 +796,7 @@ public sealed class CadCanvasRenderer : IDisposable
         {
             float origWidth = paint.StrokeWidth;
             SKPathEffect? origEffect = paint.PathEffect;
-            paint.StrokeWidth = Math.Clamp(origWidth * 0.75f, 1.0f, 2.0f);
+            paint.StrokeWidth = Math.Clamp(origWidth * 0.75f, isExport ? 0.35f : 1.0f, isExport ? 4.0f : 2.0f);
             paint.PathEffect = isPreview ? _previewDashEffect : null;
             canvas.DrawPath(boundaryPath, paint);
             paint.StrokeWidth = origWidth;
@@ -738,7 +809,11 @@ public sealed class CadCanvasRenderer : IDisposable
         HatchEntity hatch,
         ViewportCamera camera,
         SKPaint paint,
-        double angleDegrees)
+        double angleDegrees,
+        bool isExport,
+        double phaseOffsetFraction = 0.0,
+        float widthFactor = 0.7f,
+        double spacingScale = 1.0)
     {
         BoundingBox2D box = hatch.GetBoundingBox();
         if (box.IsEmpty)
@@ -750,29 +825,7 @@ public sealed class CadCanvasRenderer : IDisposable
         Vector2D u = Vector2D.FromAngle(rad);
         Vector2D n = u.Perpendicular();
 
-        ReadOnlySpan<Point2D> corners =
-        [
-            new(box.MinX, box.MinY),
-            new(box.MaxX, box.MinY),
-            new(box.MaxX, box.MaxY),
-            new(box.MinX, box.MaxY)
-        ];
-
-        double minU = double.PositiveInfinity;
-        double maxU = double.NegativeInfinity;
-        double minN = double.PositiveInfinity;
-        double maxN = double.NegativeInfinity;
-
-        foreach (Point2D corner in corners)
-        {
-            var cv = new Vector2D(corner.X, corner.Y);
-            double projU = cv.Dot(u);
-            double projN = cv.Dot(n);
-            if (projU < minU) minU = projU;
-            if (projU > maxU) maxU = projU;
-            if (projN < minN) minN = projN;
-            if (projN > maxN) maxN = projN;
-        }
+        GetProjectedBounds(box, u, n, out double minU, out double maxU, out double minN, out double maxN);
 
         double spanN = maxN - minN;
         if (spanN <= 1e-9)
@@ -780,20 +833,20 @@ public sealed class CadCanvasRenderer : IDisposable
             return;
         }
 
-        double spacing = Math.Max(0.01, hatch.PatternSpacing);
+        double spacing = Math.Max(0.01, hatch.PatternSpacing * spacingScale);
         if (spanN / spacing > 400.0)
         {
             spacing = spanN / 400.0;
         }
 
         Point2D centroid = hatch.Centroid;
-        double originN = new Vector2D(centroid.X, centroid.Y).Dot(n);
+        double originN = new Vector2D(centroid.X, centroid.Y).Dot(n) + phaseOffsetFraction * spacing;
         int kStart = (int)Math.Floor((minN - originN) / spacing);
         int kEnd = (int)Math.Ceiling((maxN - originN) / spacing);
 
         float origWidth = paint.StrokeWidth;
         SKPathEffect? origEffect = paint.PathEffect;
-        paint.StrokeWidth = Math.Clamp(origWidth * 0.7f, 0.8f, 2.0f);
+        paint.StrokeWidth = Math.Clamp(origWidth * widthFactor, isExport ? 0.30f : 0.7f, isExport ? 4.0f : 2.0f);
         paint.PathEffect = null;
 
         Matrix2D w2s = camera.WorldToScreen;
@@ -814,12 +867,350 @@ public sealed class CadCanvasRenderer : IDisposable
         paint.PathEffect = origEffect;
     }
 
+    private void DrawPlainConcreteHatch(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        bool isExport)
+    {
+        BoundingBox2D box = hatch.GetBoundingBox();
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        double rad = GeometryMath.DegreesToRadians(hatch.PatternAngleDegrees);
+        Vector2D u = Vector2D.FromAngle(rad);
+        Vector2D n = u.Perpendicular();
+        GetProjectedBounds(box, u, n, out double minU, out double maxU, out double minN, out double maxN);
+
+        double cell = Math.Max(0.05, hatch.PatternSpacing * 1.6);
+        double area = Math.Max(1e-9, (maxU - minU) * (maxN - minN));
+        while (area / (cell * cell) > 1400.0)
+        {
+            cell *= 1.35;
+        }
+
+        int iStart = (int)Math.Floor(minU / cell) - 1;
+        int iEnd = (int)Math.Ceiling(maxU / cell) + 1;
+        int jStart = (int)Math.Floor(minN / cell) - 1;
+        int jEnd = (int)Math.Ceiling(maxN / cell) + 1;
+
+        float origWidth = paint.StrokeWidth;
+        SKPathEffect? origEffect = paint.PathEffect;
+        paint.StrokeWidth = Math.Clamp(origWidth * 0.6f, isExport ? 0.30f : 0.75f, isExport ? 3.0f : 1.6f);
+        paint.PathEffect = null;
+
+        _fillPaint.Color = paint.Color;
+        float dotRadius = Math.Clamp((float)(cell * camera.Zoom * 0.045), isExport ? 0.5f : 0.9f, isExport ? 2.5f : 2.2f);
+        Matrix2D w2s = camera.WorldToScreen;
+
+        for (int ix = iStart; ix <= iEnd; ix++)
+        {
+            for (int iy = jStart; iy <= jEnd; iy++)
+            {
+                uint h = HashCell(ix, iy);
+                double f1 = (h & 0xFF) / 255.0;
+                double f2 = ((h >> 8) & 0xFF) / 255.0;
+                double f3 = ((h >> 16) & 0xFF) / 255.0;
+                double triAngle = rad + f3 * GeometryMath.TwoPi;
+                double triSize = cell * (0.16 + 0.12 * f1);
+
+                Vector2D cVec = u * ((ix + 0.25 + 0.5 * f1) * cell) + n * ((iy + 0.25 + 0.5 * f2) * cell);
+                Point2D center = Point2D.Zero + cVec;
+
+                Point2D v0 = w2s.Transform(center + Vector2D.FromAngle(triAngle) * triSize);
+                Point2D v1 = w2s.Transform(center + Vector2D.FromAngle(triAngle + 2.15) * (triSize * 0.9));
+                Point2D v2 = w2s.Transform(center + Vector2D.FromAngle(triAngle + 4.10) * (triSize * 0.8));
+
+                canvas.DrawLine((float)v0.X, (float)v0.Y, (float)v1.X, (float)v1.Y, paint);
+                canvas.DrawLine((float)v1.X, (float)v1.Y, (float)v2.X, (float)v2.Y, paint);
+                canvas.DrawLine((float)v2.X, (float)v2.Y, (float)v0.X, (float)v0.Y, paint);
+
+                // Two deterministic gravel dots per cell
+                uint h2 = HashCell(ix + 17, iy - 31);
+                double d1u = ((h2 & 0xFF) / 255.0) * cell;
+                double d1n = (((h2 >> 8) & 0xFF) / 255.0) * cell;
+                Point2D dot1 = w2s.Transform(Point2D.Zero + u * (ix * cell + d1u) + n * (iy * cell + d1n));
+                canvas.DrawCircle((float)dot1.X, (float)dot1.Y, dotRadius, _fillPaint);
+
+                double d2u = (((h2 >> 16) & 0xFF) / 255.0) * cell;
+                double d2n = (((h2 >> 24) & 0xFF) / 255.0) * cell;
+                Point2D dot2 = w2s.Transform(Point2D.Zero + u * (ix * cell + d2u) + n * (iy * cell + d2n));
+                canvas.DrawCircle((float)dot2.X, (float)dot2.Y, dotRadius * 0.85f, _fillPaint);
+            }
+        }
+
+        paint.StrokeWidth = origWidth;
+        paint.PathEffect = origEffect;
+    }
+
+    private static void DrawBrickHatch(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        bool isExport)
+    {
+        BoundingBox2D box = hatch.GetBoundingBox();
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        double rad = GeometryMath.DegreesToRadians(hatch.PatternAngleDegrees);
+        Vector2D u = Vector2D.FromAngle(rad);
+        Vector2D n = u.Perpendicular();
+        GetProjectedBounds(box, u, n, out double minU, out double maxU, out double minN, out double maxN);
+
+        double courseH = Math.Max(0.02, hatch.PatternSpacing);
+        double brickW = courseH * 2.2;
+        double spanN = maxN - minN;
+        double spanU = maxU - minU;
+        while ((spanN / courseH) > 250.0 || (spanN / courseH) * (spanU / brickW) > 1800.0)
+        {
+            courseH *= 1.4;
+            brickW = courseH * 2.2;
+        }
+
+        int rowStart = (int)Math.Floor(minN / courseH) - 1;
+        int rowEnd = (int)Math.Ceiling(maxN / courseH) + 1;
+
+        float origWidth = paint.StrokeWidth;
+        SKPathEffect? origEffect = paint.PathEffect;
+        paint.StrokeWidth = Math.Clamp(origWidth * 0.65f, isExport ? 0.30f : 0.75f, isExport ? 3.5f : 1.8f);
+        paint.PathEffect = null;
+
+        Matrix2D w2s = camera.WorldToScreen;
+        for (int row = rowStart; row <= rowEnd; row++)
+        {
+            double y0 = row * courseH;
+            double y1 = (row + 1) * courseH;
+
+            Point2D hl1 = w2s.Transform(Point2D.Zero + u * (minU - brickW) + n * y0);
+            Point2D hl2 = w2s.Transform(Point2D.Zero + u * (maxU + brickW) + n * y0);
+            canvas.DrawLine((float)hl1.X, (float)hl1.Y, (float)hl2.X, (float)hl2.Y, paint);
+
+            double stagger = (row & 1) != 0 ? brickW * 0.5 : 0.0;
+            int colStart = (int)Math.Floor((minU - stagger) / brickW) - 1;
+            int colEnd = (int)Math.Ceiling((maxU - stagger) / brickW) + 1;
+            for (int col = colStart; col <= colEnd; col++)
+            {
+                double x = col * brickW + stagger;
+                Point2D v1 = w2s.Transform(Point2D.Zero + u * x + n * y0);
+                Point2D v2 = w2s.Transform(Point2D.Zero + u * x + n * y1);
+                canvas.DrawLine((float)v1.X, (float)v1.Y, (float)v2.X, (float)v2.Y, paint);
+            }
+        }
+
+        paint.StrokeWidth = origWidth;
+        paint.PathEffect = origEffect;
+    }
+
+    private static void DrawEarthHatch(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        bool isExport)
+    {
+        BoundingBox2D box = hatch.GetBoundingBox();
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        double rad = GeometryMath.DegreesToRadians(hatch.PatternAngleDegrees);
+        Vector2D u = Vector2D.FromAngle(rad);
+        Vector2D n = u.Perpendicular();
+        GetProjectedBounds(box, u, n, out double minU, out double maxU, out double minN, out double maxN);
+
+        double tile = Math.Max(0.06, hatch.PatternSpacing * 3.0);
+        double area = Math.Max(1e-9, (maxU - minU) * (maxN - minN));
+        while (area / (tile * tile) > 1200.0)
+        {
+            tile *= 1.35;
+        }
+
+        int iStart = (int)Math.Floor(minU / tile) - 1;
+        int iEnd = (int)Math.Ceiling(maxU / tile) + 1;
+        int jStart = (int)Math.Floor(minN / tile) - 1;
+        int jEnd = (int)Math.Ceiling(maxN / tile) + 1;
+
+        float origWidth = paint.StrokeWidth;
+        SKPathEffect? origEffect = paint.PathEffect;
+        paint.StrokeWidth = Math.Clamp(origWidth * 0.6f, isExport ? 0.30f : 0.75f, isExport ? 3.5f : 1.7f);
+        paint.PathEffect = null;
+
+        Matrix2D w2s = camera.WorldToScreen;
+        Vector2D diagA = Vector2D.FromAngle(rad + Math.PI * 0.25);
+        Vector2D diagB = Vector2D.FromAngle(rad + Math.PI * 0.75);
+        double strokeLen = tile * 0.72;
+        double strokeGap = tile * 0.22;
+
+        for (int ix = iStart; ix <= iEnd; ix++)
+        {
+            for (int iy = jStart; iy <= jEnd; iy++)
+            {
+                Point2D center = Point2D.Zero + u * ((ix + 0.5) * tile) + n * ((iy + 0.5) * tile);
+                bool even = ((ix + iy) & 1) == 0;
+                Vector2D dir = even ? diagA : diagB;
+                Vector2D perp = dir.Perpendicular();
+
+                for (int s = -1; s <= 1; s++)
+                {
+                    Point2D mid = center + perp * (s * strokeGap);
+                    Point2D p1 = w2s.Transform(mid - dir * (strokeLen * 0.5));
+                    Point2D p2 = w2s.Transform(mid + dir * (strokeLen * 0.5));
+                    canvas.DrawLine((float)p1.X, (float)p1.Y, (float)p2.X, (float)p2.Y, paint);
+                }
+            }
+        }
+
+        paint.StrokeWidth = origWidth;
+        paint.PathEffect = origEffect;
+    }
+
+    private static void DrawInsulationHatch(
+        SKCanvas canvas,
+        HatchEntity hatch,
+        ViewportCamera camera,
+        SKPaint paint,
+        bool isExport)
+    {
+        BoundingBox2D box = hatch.GetBoundingBox();
+        if (box.IsEmpty)
+        {
+            return;
+        }
+
+        double rad = GeometryMath.DegreesToRadians(hatch.PatternAngleDegrees);
+        Vector2D u = Vector2D.FromAngle(rad);
+        Vector2D n = u.Perpendicular();
+        GetProjectedBounds(box, u, n, out double minU, out double maxU, out double minN, out double maxN);
+
+        double bandH = Math.Max(0.04, hatch.PatternSpacing * 1.6);
+        double halfStep = bandH * 0.42;
+        while ((maxN - minN) / bandH > 120.0 || ((maxN - minN) / bandH) * ((maxU - minU) / halfStep) > 1600.0)
+        {
+            bandH *= 1.4;
+            halfStep = bandH * 0.42;
+        }
+
+        int rowStart = (int)Math.Floor(minN / bandH) - 1;
+        int rowEnd = (int)Math.Ceiling(maxN / bandH) + 1;
+        double loopR = halfStep * 0.5;
+
+        float origWidth = paint.StrokeWidth;
+        SKPathEffect? origEffect = paint.PathEffect;
+        paint.StrokeWidth = Math.Clamp(origWidth * 0.65f, isExport ? 0.30f : 0.75f, isExport ? 3.5f : 1.8f);
+        paint.PathEffect = null;
+
+        Matrix2D w2s = camera.WorldToScreen;
+        using var path = new SKPath();
+
+        for (int row = rowStart; row <= rowEnd; row++)
+        {
+            double baseN = row * bandH;
+            double loN = baseN + loopR;
+            double hiN = baseN + bandH - loopR;
+            double x = Math.Floor(minU / halfStep) * halfStep - halfStep;
+            bool goingUp = true;
+            bool started = false;
+
+            while (x <= maxU + halfStep * 2.0)
+            {
+                Point2D pStart = w2s.Transform(Point2D.Zero + u * x + n * (goingUp ? loN : hiN));
+                Point2D pEnd = w2s.Transform(Point2D.Zero + u * (x + loopR * 0.25) + n * (goingUp ? hiN : loN));
+
+                if (!started)
+                {
+                    path.MoveTo((float)pStart.X, (float)pStart.Y);
+                    started = true;
+                }
+                else
+                {
+                    path.LineTo((float)pStart.X, (float)pStart.Y);
+                }
+
+                path.LineTo((float)pEnd.X, (float)pEnd.Y);
+
+                double arcCenterU = x + loopR * 0.25 + loopR;
+                double arcCenterN = goingUp ? hiN : loN;
+                const int arcSegs = 6;
+                for (int s = 1; s <= arcSegs; s++)
+                {
+                    double t = Math.PI * (s / (double)arcSegs);
+                    double ang = goingUp ? Math.PI - t : Math.PI + t;
+                    double pu = arcCenterU + Math.Cos(ang) * loopR;
+                    double pn = arcCenterN + Math.Sin(ang) * loopR;
+                    Point2D sp = w2s.Transform(Point2D.Zero + u * pu + n * pn);
+                    path.LineTo((float)sp.X, (float)sp.Y);
+                }
+
+                x += halfStep + loopR * 0.5;
+                goingUp = !goingUp;
+            }
+        }
+
+        canvas.DrawPath(path, paint);
+
+        paint.StrokeWidth = origWidth;
+        paint.PathEffect = origEffect;
+    }
+
+    private static void GetProjectedBounds(
+        BoundingBox2D box,
+        Vector2D u,
+        Vector2D n,
+        out double minU,
+        out double maxU,
+        out double minN,
+        out double maxN)
+    {
+        ReadOnlySpan<Point2D> corners =
+        [
+            new(box.MinX, box.MinY),
+            new(box.MaxX, box.MinY),
+            new(box.MaxX, box.MaxY),
+            new(box.MinX, box.MaxY)
+        ];
+
+        minU = double.PositiveInfinity;
+        maxU = double.NegativeInfinity;
+        minN = double.PositiveInfinity;
+        maxN = double.NegativeInfinity;
+
+        foreach (Point2D corner in corners)
+        {
+            var cv = new Vector2D(corner.X, corner.Y);
+            double projU = cv.Dot(u);
+            double projN = cv.Dot(n);
+            if (projU < minU) minU = projU;
+            if (projU > maxU) maxU = projU;
+            if (projN < minN) minN = projN;
+            if (projN > maxN) maxN = projN;
+        }
+    }
+
+    private static uint HashCell(int x, int y)
+    {
+        unchecked
+        {
+            uint h = (uint)x * 374761393u + (uint)y * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return h ^ (h >> 16);
+        }
+    }
+
     private void DrawDimensionEntity(
         SKCanvas canvas,
         DimensionEntity dim,
         ViewportCamera camera,
         SKPaint paint,
-        bool drawTextContent)
+        bool drawTextContent,
+        bool isExport)
     {
         DimensionLayout layout = dim.ComputeLayout();
         Matrix2D w2s = camera.WorldToScreen;
@@ -840,7 +1231,7 @@ public sealed class CadCanvasRenderer : IDisposable
         canvas.DrawLine((float)e2s.X, (float)e2s.Y, (float)e2e.X, (float)e2e.Y, paint);
         canvas.DrawLine((float)d1.X, (float)d1.Y, (float)d2.X, (float)d2.Y, paint);
 
-        paint.StrokeWidth = Math.Max(2.0f, origWidth * 1.4f);
+        paint.StrokeWidth = Math.Max(isExport ? 0.6f : 2.0f, origWidth * 1.4f);
         canvas.DrawLine((float)t1a.X, (float)t1a.Y, (float)t1b.X, (float)t1b.Y, paint);
         canvas.DrawLine((float)t2a.X, (float)t2a.Y, (float)t2b.X, (float)t2b.Y, paint);
         paint.StrokeWidth = origWidth;
@@ -848,7 +1239,9 @@ public sealed class CadCanvasRenderer : IDisposable
         if (drawTextContent)
         {
             Point2D textScreen = w2s.Transform(layout.TextAnchor);
-            float fontSize = Math.Clamp((float)(dim.TextHeight * camera.Zoom), 6f, 48f);
+            float fontSize = isExport
+                ? Math.Max(2.0f, (float)(dim.TextHeight * camera.Zoom))
+                : Math.Clamp((float)(dim.TextHeight * camera.Zoom), 6f, 48f);
             float screenDeg = (float)(-GeometryMath.RadiansToDegrees(layout.TextAngleRadians));
             _textShaper.DrawShapedWorldText(
                 canvas,

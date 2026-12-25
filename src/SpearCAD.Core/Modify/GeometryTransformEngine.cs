@@ -232,7 +232,9 @@ public static class GeometryTransformEngine
                     GeometryMath.MirrorPoint(rect.TopLeft, axisStart, axisEnd)
                 ];
 
-                if (Math.Abs(axisDir.X) <= 1e-6 || Math.Abs(axisDir.Y) <= 1e-6)
+                if (Math.Abs(axisDir.X) <= 1e-6 ||
+                    Math.Abs(axisDir.Y) <= 1e-6 ||
+                    Math.Abs(Math.Abs(axisDir.X) - Math.Abs(axisDir.Y)) <= 1e-6)
                 {
                     BoundingBox2D box = BoundingBox2D.FromPoints(corners);
                     return new RectangleEntity(box.Min, box.Width, box.Height)
@@ -283,6 +285,28 @@ public static class GeometryTransformEngine
                 copy.Point1 = GeometryMath.MirrorPoint(dim.Point1, axisStart, axisEnd);
                 copy.Point2 = GeometryMath.MirrorPoint(dim.Point2, axisStart, axisEnd);
                 copy.DimensionLinePoint = GeometryMath.MirrorPoint(dim.DimensionLinePoint, axisStart, axisEnd);
+
+                if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
+                {
+                    double origDir = copy.Mode == DimensionMode.Horizontal ? 0.0 : Math.PI * 0.5;
+                    double mirroredDir = 2.0 * axisAngle - origDir;
+                    double sinVal = Math.Abs(Math.Sin(mirroredDir));
+                    double cosVal = Math.Abs(Math.Cos(mirroredDir));
+
+                    if (sinVal <= 1e-6)
+                    {
+                        copy.Mode = DimensionMode.Horizontal;
+                    }
+                    else if (cosVal <= 1e-6)
+                    {
+                        copy.Mode = DimensionMode.Vertical;
+                    }
+                    else
+                    {
+                        copy.Mode = DimensionMode.Aligned;
+                    }
+                }
+
                 return copy;
             }
 
@@ -312,8 +336,10 @@ public static class GeometryTransformEngine
                 double axisDeg = GeometryMath.RadiansToDegrees(axisAngle);
                 copy.PatternAngleDegrees = hatch.Pattern switch
                 {
-                    HatchPattern.Diagonal45 => GeometryMath.NormalizeDegrees(2.0 * axisDeg - 90.0 - hatch.PatternAngleDegrees),
-                    HatchPattern.CrossGrid => GeometryMath.NormalizeDegrees(2.0 * axisDeg - hatch.PatternAngleDegrees),
+                    HatchPattern.Diagonal45 or HatchPattern.ReinforcedConcrete or HatchPattern.Earth
+                        => GeometryMath.NormalizeDegrees(2.0 * axisDeg - 90.0 - hatch.PatternAngleDegrees),
+                    HatchPattern.CrossGrid or HatchPattern.Brick or HatchPattern.Insulation or HatchPattern.PlainConcrete
+                        => GeometryMath.NormalizeDegrees(2.0 * axisDeg - hatch.PatternAngleDegrees),
                     _ => hatch.PatternAngleDegrees
                 };
                 return copy;
@@ -322,6 +348,86 @@ public static class GeometryTransformEngine
             default:
                 throw new NotSupportedException($"Mirror is not supported for {entity.GetType().Name}.");
         }
+    }
+
+    /// <summary>
+    /// Uniformly scales <paramref name="entity"/> around <paramref name="basePoint"/> by <paramref name="scaleFactor"/>.
+    /// </summary>
+    public static CadEntity Scale(CadEntity entity, Point2D basePoint, double scaleFactor)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (!double.IsFinite(scaleFactor) || scaleFactor <= 1e-6)
+        {
+            throw new ArgumentOutOfRangeException(nameof(scaleFactor), "Scale factor must be finite and positive.");
+        }
+
+        Point2D ScalePoint(Point2D p) => basePoint + (p - basePoint) * scaleFactor;
+
+        CadEntity copy = entity.Clone();
+        switch (copy)
+        {
+            case LineEntity line:
+                line.Start = ScalePoint(line.Start);
+                line.End = ScalePoint(line.End);
+                break;
+
+            case RectangleEntity rect:
+                rect.Corner = ScalePoint(rect.Corner);
+                rect.Width = Math.Max(1e-6, rect.Width * scaleFactor);
+                rect.Height = Math.Max(1e-6, rect.Height * scaleFactor);
+                break;
+
+            case PolylineEntity poly:
+                for (int i = 0; i < poly.Vertices.Count; i++)
+                {
+                    poly.Vertices[i] = ScalePoint(poly.Vertices[i]);
+                }
+                break;
+
+            case CircleEntity circle:
+                circle.Center = ScalePoint(circle.Center);
+                circle.Radius = Math.Max(1e-6, circle.Radius * scaleFactor);
+                break;
+
+            case ArcEntity arc:
+                arc.Center = ScalePoint(arc.Center);
+                arc.Radius = Math.Max(1e-6, arc.Radius * scaleFactor);
+                break;
+
+            case DimensionEntity dim:
+                dim.Point1 = ScalePoint(dim.Point1);
+                dim.Point2 = ScalePoint(dim.Point2);
+                dim.DimensionLinePoint = ScalePoint(dim.DimensionLinePoint);
+                dim.TextHeight = Math.Max(0.05, dim.TextHeight * scaleFactor);
+                break;
+
+            case TextEntity text:
+                text.InsertionPoint = ScalePoint(text.InsertionPoint);
+                text.TextHeight = Math.Max(0.05, text.TextHeight * scaleFactor);
+                break;
+
+            case HatchEntity hatch:
+                if (hatch.IsCircular)
+                {
+                    hatch.CircleCenter = ScalePoint(hatch.CircleCenter!.Value);
+                    hatch.CircleRadius = Math.Max(1e-6, hatch.CircleRadius * scaleFactor);
+                }
+                else
+                {
+                    for (int i = 0; i < hatch.BoundaryVertices.Count; i++)
+                    {
+                        hatch.BoundaryVertices[i] = ScalePoint(hatch.BoundaryVertices[i]);
+                    }
+                }
+
+                hatch.PatternSpacing = Math.Max(0.01, hatch.PatternSpacing * scaleFactor);
+                break;
+
+            default:
+                throw new NotSupportedException($"Scale is not supported for {entity.GetType().Name}.");
+        }
+
+        return copy;
     }
 
     /// <summary>
@@ -367,9 +473,15 @@ public static class GeometryTransformEngine
         var updates = new List<EntityStateChange>();
         var toRemove = new List<CadEntity>();
         var toAdd = new List<CadEntity>();
+        var seenOriginals = new HashSet<Guid>();
 
         foreach (CadEntity orig in originals)
         {
+            if (!seenOriginals.Add(orig.Id))
+            {
+                continue;
+            }
+
             CadEntity transformed = transform(orig);
             if (orig.GetType() == transformed.GetType())
             {

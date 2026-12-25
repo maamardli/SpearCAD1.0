@@ -9,6 +9,7 @@ namespace SpearCAD.Core.Commands;
 public sealed class RemoveEntitiesCommand : ICommandAction
 {
     private readonly CadDocument _document;
+    private readonly List<CadEntity> _requestedEntities;
     private readonly List<(int Index, CadEntity Entity)> _entries = [];
 
     public RemoveEntitiesCommand(CadDocument document, IReadOnlyList<CadEntity> entities, string description = "Delete Entities")
@@ -17,10 +18,17 @@ public sealed class RemoveEntitiesCommand : ICommandAction
         ArgumentNullException.ThrowIfNull(entities);
 
         _document = document;
+        _requestedEntities = [.. entities];
         Description = description;
+    }
 
+    public string Description { get; }
+
+    public void Execute()
+    {
+        _entries.Clear();
         var seen = new HashSet<Guid>();
-        foreach (CadEntity entity in entities)
+        foreach (CadEntity entity in _requestedEntities)
         {
             if (!seen.Add(entity.Id))
             {
@@ -30,17 +38,12 @@ public sealed class RemoveEntitiesCommand : ICommandAction
             int idx = _document.Entities.FindIndex(e => e.Id == entity.Id);
             if (idx >= 0)
             {
-                _entries.Add((idx, entity));
+                _entries.Add((idx, _document.Entities[idx]));
             }
         }
 
         _entries.Sort((a, b) => a.Index.CompareTo(b.Index));
-    }
 
-    public string Description { get; }
-
-    public void Execute()
-    {
         foreach ((_, CadEntity entity) in _entries)
         {
             _document.RemoveEntity(entity.Id);

@@ -45,7 +45,13 @@ public sealed class DimensionEntity : CadEntity
     public double TextHeight
     {
         get => _textHeight;
-        set => _textHeight = Math.Max(0.05, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _textHeight = Math.Max(0.05, value);
+            }
+        }
     }
 
     public string UnitSuffix { get; set; } = "m";
@@ -170,6 +176,10 @@ public sealed class DimensionEntity : CadEntity
     public override BoundingBox2D GetBoundingBox()
     {
         DimensionLayout layout = ComputeLayout();
+        double halfTextW = EstimateHalfTextWidth(layout.FormattedText);
+        Vector2D textDir = Vector2D.FromAngle(layout.TextAngleRadians);
+        Vector2D textUp = textDir.Perpendicular();
+
         BoundingBox2D box = BoundingBox2D.FromPoints(
             Point1,
             Point2,
@@ -181,18 +191,32 @@ public sealed class DimensionEntity : CadEntity
             layout.Tick1B,
             layout.Tick2A,
             layout.Tick2B,
-            layout.TextAnchor);
-        return box.Inflate(TextHeight * 0.6);
+            layout.TextAnchor - textDir * halfTextW - textUp * (TextHeight * 0.2),
+            layout.TextAnchor + textDir * halfTextW - textUp * (TextHeight * 0.2),
+            layout.TextAnchor + textDir * halfTextW + textUp * (TextHeight * 0.9),
+            layout.TextAnchor - textDir * halfTextW + textUp * (TextHeight * 0.9));
+        return box.Inflate(TextHeight * 0.15);
     }
 
     public override bool HitTest(Point2D worldPoint, double worldTolerance)
     {
         DimensionLayout layout = ComputeLayout();
-        return GeometryMath.DistancePointToSegment(worldPoint, layout.DimStart, layout.DimEnd) <= worldTolerance ||
-               GeometryMath.DistancePointToSegment(worldPoint, layout.Ext1Start, layout.Ext1End) <= worldTolerance ||
-               GeometryMath.DistancePointToSegment(worldPoint, layout.Ext2Start, layout.Ext2End) <= worldTolerance ||
-               worldPoint.DistanceTo(layout.TextAnchor) <= Math.Max(worldTolerance, TextHeight * 0.7);
+        if (GeometryMath.DistancePointToSegment(worldPoint, layout.DimStart, layout.DimEnd) <= worldTolerance ||
+            GeometryMath.DistancePointToSegment(worldPoint, layout.Ext1Start, layout.Ext1End) <= worldTolerance ||
+            GeometryMath.DistancePointToSegment(worldPoint, layout.Ext2Start, layout.Ext2End) <= worldTolerance)
+        {
+            return true;
+        }
+
+        double halfTextW = EstimateHalfTextWidth(layout.FormattedText);
+        Vector2D local = (worldPoint - layout.TextAnchor).Rotate(-layout.TextAngleRadians);
+        return Math.Abs(local.X) <= halfTextW + worldTolerance &&
+               local.Y >= -TextHeight * 0.25 - worldTolerance &&
+               local.Y <= TextHeight * 0.95 + worldTolerance;
     }
+
+    private double EstimateHalfTextWidth(string formattedText) =>
+        Math.Max(TextHeight * 0.6, (formattedText?.Length ?? 0) * TextHeight * 0.34);
 
     public override IReadOnlyList<Point2D> GetGripPoints()
     {

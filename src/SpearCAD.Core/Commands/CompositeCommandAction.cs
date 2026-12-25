@@ -18,9 +18,23 @@ public sealed class CompositeCommandAction : ICommandAction
 
     public void Execute()
     {
-        foreach (ICommandAction action in _actions)
+        int executedCount = 0;
+        try
         {
-            action.Execute();
+            foreach (ICommandAction action in _actions)
+            {
+                action.Execute();
+                executedCount++;
+            }
+        }
+        catch
+        {
+            for (int i = executedCount - 1; i >= 0; i--)
+            {
+                _actions[i].Undo();
+            }
+
+            throw;
         }
     }
 

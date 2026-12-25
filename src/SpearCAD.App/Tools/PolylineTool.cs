@@ -5,8 +5,9 @@ using SpearCAD.Core.Geometry;
 namespace SpearCAD.App.Tools;
 
 /// <summary>
-/// Multi-vertex polyline tool supporting chained numeric length input.
-/// Left-click adds vertices; Right-click or Enter commits open; 'C' closes and commits; Esc cancels.
+/// Multi-vertex polyline tool supporting chained numeric length input,
+/// active Endpoint snapping back to the start vertex, automatic loop closing,
+/// and Backspace last-vertex undo.
 /// </summary>
 public sealed class PolylineTool : IDrawingTool
 {
@@ -17,7 +18,17 @@ public sealed class PolylineTool : IDrawingTool
     public string NameKey => "Tool_Polyline";
     public string StatusPromptKey => _vertices.Count == 0 ? "Prompt_Poly_Start" : "Prompt_Poly_Next";
     public bool HasActiveOperation => _vertices.Count > 0;
+    public int VertexCount => _vertices.Count;
     public Point2D? BasePoint => _vertices.Count > 0 ? _vertices[^1] : null;
+
+    /// <summary>
+    /// Exposes prior vertices (including the start vertex) so OSNAP Endpoint snaps cleanly
+    /// to close the loop without drifting off the start point.
+    /// </summary>
+    public IReadOnlyList<Point2D> DraftSnapPoints =>
+        _vertices.Count >= 2 ? _vertices.GetRange(0, _vertices.Count - 1) : [];
+
+    public event EventHandler? StateChanged;
 
     public CadEntity? PreviewEntity
     {
@@ -52,7 +63,7 @@ public sealed class PolylineTool : IDrawingTool
 
     public bool TryCommitNumericInput(double primaryValue, double? secondaryValue, ToolContext context)
     {
-        if (_vertices.Count == 0 || primaryValue <= 1e-6)
+        if (_vertices.Count == 0 || !double.IsFinite(primaryValue) || primaryValue <= 1e-6)
         {
             return false;
         }
@@ -69,8 +80,15 @@ public sealed class PolylineTool : IDrawingTool
             : Vector2D.UnitX;
 
         Point2D nextVertex = last + dir * primaryValue;
+        if (_vertices.Count >= 3 && nextVertex.DistanceTo(_vertices[0]) <= 1e-4)
+        {
+            FinishPolyline(isClosed: true, context);
+            return true;
+        }
+
         _vertices.Add(nextVertex);
         _hoverPoint = nextVertex;
+        StateChanged?.Invoke(this, EventArgs.Empty);
         context.NotifyPromptChanged();
         context.RequestRedraw();
         return true;
@@ -90,10 +108,18 @@ public sealed class PolylineTool : IDrawingTool
             return;
         }
 
+        double closeTol = Math.Max(1e-4, context.WorldHitTolerance);
+        if (_vertices.Count >= 3 && worldPoint.DistanceTo(_vertices[0]) <= closeTol)
+        {
+            FinishPolyline(isClosed: true, context);
+            return;
+        }
+
         if (_vertices.Count == 0 || _vertices[^1].DistanceTo(worldPoint) > 1e-6)
         {
             _vertices.Add(worldPoint);
             _hoverPoint = worldPoint;
+            StateChanged?.Invoke(this, EventArgs.Empty);
             context.NotifyPromptChanged();
             context.RequestRedraw();
         }
@@ -129,12 +155,52 @@ public sealed class PolylineTool : IDrawingTool
             case Key.C when _vertices.Count >= 3:
                 FinishPolyline(isClosed: true, context);
                 return true;
+            case Key.Back:
+                UndoLastVertex(context);
+                return true;
             case Key.Escape:
                 Cancel(context);
                 return true;
             default:
                 return false;
         }
+    }
+
+    public bool ClosePolyline(ToolContext context)
+    {
+        if (_vertices.Count < 3)
+        {
+            return false;
+        }
+
+        FinishPolyline(isClosed: true, context);
+        return true;
+    }
+
+    public bool FinishOpenPolyline(ToolContext context)
+    {
+        if (_vertices.Count < 2)
+        {
+            return false;
+        }
+
+        FinishPolyline(isClosed: false, context);
+        return true;
+    }
+
+    public bool UndoLastVertex(ToolContext context)
+    {
+        if (_vertices.Count == 0)
+        {
+            return false;
+        }
+
+        _vertices.RemoveAt(_vertices.Count - 1);
+        _hoverPoint = _vertices.Count > 0 ? _vertices[^1] : null;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        context.NotifyPromptChanged();
+        context.RequestRedraw();
+        return true;
     }
 
     private void FinishPolyline(bool isClosed, ToolContext context)
@@ -156,6 +222,7 @@ public sealed class PolylineTool : IDrawingTool
 
         _vertices.Clear();
         _hoverPoint = null;
+        StateChanged?.Invoke(this, EventArgs.Empty);
         context.NotifyPromptChanged();
         context.RequestRedraw();
     }
@@ -164,6 +231,7 @@ public sealed class PolylineTool : IDrawingTool
     {
         _vertices.Clear();
         _hoverPoint = null;
+        StateChanged?.Invoke(this, EventArgs.Empty);
         context.NotifyPromptChanged();
         context.RequestRedraw();
     }

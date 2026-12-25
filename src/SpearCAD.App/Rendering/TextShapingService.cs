@@ -34,12 +34,22 @@ public sealed class TextShapingService : IDisposable
     private readonly record struct LogicalRun(string Text, int Level, bool IsPureNeutral);
 
     private readonly SKTypeface _typeface;
+    private readonly bool _ownsTypeface;
     private readonly SKShaper _shaper;
+    private readonly SKFont _referenceMeasureFont;
+    private readonly SKPaint _worldTextPaint;
+    private readonly Dictionary<int, SKFont> _fontCache = new();
 
     public TextShapingService()
     {
-        _typeface = ResolveArabicCapableTypeface();
+        (_typeface, _ownsTypeface) = ResolveArabicCapableTypeface();
         _shaper = new SKShaper(_typeface);
+        _referenceMeasureFont = new SKFont(_typeface, ReferenceMeasureFontSize) { Subpixel = true };
+        _worldTextPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Style = SKPaintStyle.Fill
+        };
     }
 
     public SKTypeface Typeface => _typeface;
@@ -350,8 +360,7 @@ public sealed class TextShapingService : IDisposable
             return Math.Max(0.05, textHeightWorld) * 0.5;
         }
 
-        using var font = new SKFont(_typeface, ReferenceMeasureFontSize) { Subpixel = true };
-        float pixelWidth = MeasurePixelWidth(text, font);
+        float pixelWidth = MeasurePixelWidth(text, _referenceMeasureFont);
         double widthWorld = (pixelWidth / ReferenceMeasureFontSize) * textHeightWorld;
         return Math.Max(textHeightWorld * 0.4, widthWorld);
     }
@@ -381,13 +390,9 @@ public sealed class TextShapingService : IDisposable
             return;
         }
 
-        using var font = new SKFont(_typeface, pixelFontSize) { Subpixel = true };
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            Color = color
-        };
+        SKFont font = GetOrCreateFont(pixelFontSize);
+        _worldTextPaint.Color = color;
+        SKPaint paint = _worldTextPaint;
 
         float baselineY = 0f;
         if (centerVertically)
@@ -457,8 +462,18 @@ public sealed class TextShapingService : IDisposable
         ch is (>= '\u0590' and <= '\u05FF')
             or '\u061C'
             or '\u200F'
-            or (>= '\u0600' and <= '\u06FF' and not (>= '\u0660' and <= '\u0669') and not (>= '\u06F0' and <= '\u06F9')
-                and not (>= '\u064B' and <= '\u065F') and not '\u0670' and not (>= '\u06D6' and <= '\u06ED'))
+            or (>= '\u0600' and <= '\u06FF'
+                and not '\u060C' // Arabic comma ،
+                and not '\u061B' // Arabic semicolon ؛
+                and not '\u061F' // Arabic question mark ؟
+                and not '\u066A' // Arabic percent ٪
+                and not '\u066B' // Arabic decimal separator ٫
+                and not '\u066C' // Arabic thousands separator ٬
+                and not (>= '\u0660' and <= '\u0669')
+                and not (>= '\u06F0' and <= '\u06F9')
+                and not (>= '\u064B' and <= '\u065F')
+                and not '\u0670'
+                and not (>= '\u06D6' and <= '\u06ED'))
             or (>= '\u0750' and <= '\u077F')
             or (>= '\u0870' and <= '\u08FF')
             or (>= '\uFB50' and <= '\uFDFF')
@@ -493,7 +508,7 @@ public sealed class TextShapingService : IDisposable
             return BidiType.EN;
         }
 
-        if (ch is '.' or ',' or ':' or '/')
+        if (ch is '.' or ',' or ':' or '/' or '\u066B' or '\u066C')
         {
             return BidiType.CS;
         }
@@ -503,7 +518,7 @@ public sealed class TextShapingService : IDisposable
             return BidiType.ES;
         }
 
-        if (ch is '%' or '°' or '±' or '$' or '€')
+        if (ch is '%' or '°' or '±' or '$' or '€' or '\u066A')
         {
             return BidiType.ET;
         }
@@ -522,13 +537,19 @@ public sealed class TextShapingService : IDisposable
         for (int i = 0; i < text.Length; i++)
         {
             char ch = text[i];
-            if (ch is '(' or '[')
+            if (ch is '(' or '[' or '{' or '<')
             {
                 openStack.Push(i);
             }
-            else if (ch is ')' or ']')
+            else if (ch is ')' or ']' or '}' or '>')
             {
-                char expectedOpen = ch == ')' ? '(' : '[';
+                char expectedOpen = ch switch
+                {
+                    ')' => '(',
+                    ']' => '[',
+                    '}' => '{',
+                    _ => '<'
+                };
                 int matchIndex = -1;
                 var popped = new List<int>();
                 while (openStack.Count > 0)
@@ -599,7 +620,7 @@ public sealed class TextShapingService : IDisposable
 
         if (!hasStrongRtl)
         {
-            output.Add(new LogicalRun(MirrorAsciiBrackets(text[start..end]), level, IsPureNeutral: true));
+            output.Add(new LogicalRun(ReverseAndMirrorNeutralRtl(text[start..end]), level, IsPureNeutral: true));
             return;
         }
 
@@ -618,7 +639,7 @@ public sealed class TextShapingService : IDisposable
         if (coreStart > start)
         {
             string leading = text[start..coreStart];
-            output.Add(new LogicalRun(MirrorAsciiBrackets(leading), level, IsPureNeutral: true));
+            output.Add(new LogicalRun(ReverseAndMirrorNeutralRtl(leading), level, IsPureNeutral: true));
         }
 
         output.Add(new LogicalRun(text[coreStart..coreEnd], level, IsPureNeutral: false));
@@ -626,21 +647,22 @@ public sealed class TextShapingService : IDisposable
         if (coreEnd < end)
         {
             string trailing = text[coreEnd..end];
-            output.Add(new LogicalRun(MirrorAsciiBrackets(trailing), level, IsPureNeutral: true));
+            output.Add(new LogicalRun(ReverseAndMirrorNeutralRtl(trailing), level, IsPureNeutral: true));
         }
     }
 
-    private static string MirrorAsciiBrackets(string slice)
+    private static string ReverseAndMirrorNeutralRtl(string slice)
     {
-        if (slice.IndexOfAny(['(', ')', '[', ']', '{', '}', '<', '>']) < 0)
+        if (slice.Length == 0)
         {
             return slice;
         }
 
-        char[] chars = slice.ToCharArray();
-        for (int i = 0; i < chars.Length; i++)
+        char[] chars = new char[slice.Length];
+        for (int i = 0; i < slice.Length; i++)
         {
-            chars[i] = chars[i] switch
+            char ch = slice[slice.Length - 1 - i];
+            chars[i] = ch switch
             {
                 '(' => ')',
                 ')' => '(',
@@ -650,14 +672,36 @@ public sealed class TextShapingService : IDisposable
                 '}' => '{',
                 '<' => '>',
                 '>' => '<',
-                _ => chars[i]
+                _ => ch
             };
         }
 
         return new string(chars);
     }
 
-    private static SKTypeface ResolveArabicCapableTypeface()
+    private SKFont GetOrCreateFont(float pixelFontSize)
+    {
+        int key = Math.Max(4, (int)Math.Round(pixelFontSize * 4f));
+        if (_fontCache.TryGetValue(key, out SKFont? cached))
+        {
+            return cached;
+        }
+
+        if (_fontCache.Count >= 64)
+        {
+            foreach (SKFont existing in _fontCache.Values)
+            {
+                existing.Dispose();
+            }
+            _fontCache.Clear();
+        }
+
+        var font = new SKFont(_typeface, key * 0.25f) { Subpixel = true };
+        _fontCache[key] = font;
+        return font;
+    }
+
+    private static (SKTypeface Typeface, bool OwnsTypeface) ResolveArabicCapableTypeface()
     {
         string[] candidates = ["Segoe UI", "Tahoma", "Arial"];
         foreach (string family in candidates)
@@ -665,20 +709,40 @@ public sealed class TextShapingService : IDisposable
             SKTypeface? candidate = SKTypeface.FromFamilyName(family);
             if (candidate is not null && candidate.ContainsGlyph('غ'))
             {
-                return candidate;
+                return (candidate, true);
             }
 
             candidate?.Dispose();
         }
 
-        return SKFontManager.Default.MatchCharacter('غ')
-               ?? SKTypeface.FromFamilyName("Segoe UI")
-               ?? SKTypeface.Default;
+        SKTypeface? matched = SKFontManager.Default.MatchCharacter('غ');
+        if (matched is not null)
+        {
+            return (matched, !ReferenceEquals(matched, SKTypeface.Default));
+        }
+
+        SKTypeface? fallback = SKTypeface.FromFamilyName("Segoe UI");
+        if (fallback is not null)
+        {
+            return (fallback, !ReferenceEquals(fallback, SKTypeface.Default));
+        }
+
+        return (SKTypeface.Default, false);
     }
 
     public void Dispose()
     {
+        foreach (SKFont cached in _fontCache.Values)
+        {
+            cached.Dispose();
+        }
+        _fontCache.Clear();
+        _referenceMeasureFont.Dispose();
+        _worldTextPaint.Dispose();
         _shaper.Dispose();
-        _typeface.Dispose();
+        if (_ownsTypeface)
+        {
+            _typeface.Dispose();
+        }
     }
 }

@@ -6,7 +6,12 @@ public enum DynamicInputMode
     WidthAndHeight,
     Angle,
     OffsetDistance,
-    HatchSpacing
+    HatchSpacing,
+    FilletRadius,
+    ChamferDistance,
+    ScaleFactor,
+    CircleRadius,
+    CircleDiameter
 }
 
 /// <summary>

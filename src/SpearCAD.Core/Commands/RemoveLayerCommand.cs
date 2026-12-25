@@ -12,9 +12,10 @@ public sealed class RemoveLayerCommand : ICommandAction
 {
     private readonly CadDocument _document;
     private readonly CadLayer _layer;
-    private readonly int _originalIndex;
-    private readonly string _previousActiveLayerName;
-    private readonly List<(CadEntity Entity, string OriginalLayerName)> _reassignedEntities;
+    private readonly bool _reassignEntitiesToDefault;
+    private int _originalIndex;
+    private string _previousActiveLayerName;
+    private List<(CadEntity Entity, string OriginalLayerName)> _reassignedEntities = [];
 
     public RemoveLayerCommand(
         CadDocument document,
@@ -39,16 +40,14 @@ public sealed class RemoveLayerCommand : ICommandAction
         _document = document;
         _originalIndex = index;
         _layer = document.Layers[index];
+        _reassignEntitiesToDefault = reassignEntitiesToDefault;
         _previousActiveLayerName = document.ActiveLayerName;
 
-        _reassignedEntities = document.Entities
-            .Where(e => string.Equals(e.LayerName, _layer.Name, StringComparison.OrdinalIgnoreCase))
-            .Select(e => (e, e.LayerName))
-            .ToList();
-
-        if (_reassignedEntities.Count > 0 && !reassignEntitiesToDefault)
+        int existingCount = document.Entities.Count(e =>
+            string.Equals(e.LayerName, _layer.Name, StringComparison.OrdinalIgnoreCase));
+        if (existingCount > 0 && !reassignEntitiesToDefault)
         {
-            throw new InvalidOperationException($"Layer '{_layer.Name}' still contains {_reassignedEntities.Count} entities.");
+            throw new InvalidOperationException($"Layer '{_layer.Name}' still contains {existingCount} entities.");
         }
 
         Description = description;
@@ -58,6 +57,23 @@ public sealed class RemoveLayerCommand : ICommandAction
 
     public void Execute()
     {
+        int liveIndex = _document.Layers.IndexOf(_layer);
+        if (liveIndex >= 0)
+        {
+            _originalIndex = liveIndex;
+        }
+
+        _previousActiveLayerName = _document.ActiveLayerName;
+        _reassignedEntities = _document.Entities
+            .Where(e => string.Equals(e.LayerName, _layer.Name, StringComparison.OrdinalIgnoreCase))
+            .Select(e => (e, e.LayerName))
+            .ToList();
+
+        if (_reassignedEntities.Count > 0 && !_reassignEntitiesToDefault)
+        {
+            throw new InvalidOperationException($"Layer '{_layer.Name}' still contains {_reassignedEntities.Count} entities.");
+        }
+
         foreach ((CadEntity entity, _) in _reassignedEntities)
         {
             entity.LayerName = CadLayer.DefaultLayerName;

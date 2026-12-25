@@ -17,7 +17,13 @@ public sealed class ArcEntity : CadEntity
     public double Radius
     {
         get => _radius;
-        set => _radius = Math.Max(0.0, value);
+        set
+        {
+            if (double.IsFinite(value))
+            {
+                _radius = Math.Max(0.0, value);
+            }
+        }
     }
 
     public double StartAngle { get; set; }
@@ -48,7 +54,7 @@ public sealed class ArcEntity : CadEntity
     public Point2D EndPoint => PointAtAngle(EndAngle);
 
     [JsonIgnore]
-    public double ArcLength => Radius * Math.Abs(SweepAngle);
+    public double ArcLength => Radius * Math.Min(Math.Abs(SweepAngle), GeometryMath.TwoPi);
 
     public Point2D PointAtAngle(double angleRadians) =>
         Center + Vector2D.FromAngle(angleRadians, Radius);
@@ -106,9 +112,9 @@ public sealed class ArcEntity : CadEntity
                     ? -GeometryMath.NormalizeAngle(newStart - endAngle)
                     : GeometryMath.NormalizeAngle(endAngle - newStart);
 
-                if (Math.Abs(newSweep) < 1e-6)
+                if (Math.Abs(newSweep) < 1e-4)
                 {
-                    newSweep = wasClockwise ? -GeometryMath.TwoPi : GeometryMath.TwoPi;
+                    return;
                 }
 
                 StartAngle = newStart;
@@ -133,9 +139,9 @@ public sealed class ArcEntity : CadEntity
                     ? -GeometryMath.NormalizeAngle(normStart - newEnd)
                     : GeometryMath.NormalizeAngle(newEnd - normStart);
 
-                if (Math.Abs(newSweep) < 1e-6)
+                if (Math.Abs(newSweep) < 1e-4)
                 {
-                    newSweep = wasClockwise ? -GeometryMath.TwoPi : GeometryMath.TwoPi;
+                    return;
                 }
 
                 SweepAngle = newSweep;

@@ -234,6 +234,70 @@ flowchart TB
   - Upgraded `PdfExportDialog` with a **live miniature sheet layout preview** and color-coded fit/overflow/Cartouche-overlap warning banner.
 - **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle2UiAndExportTests.cs` (12 new tests; **191 / 191** passing).
 
+### Phase 13 (Bundle 3 — Core Math/Modify Fixes, Command Reliability, BiDi, Export Scaling & Performance) ✅
+- **Geometry Precision & Entity Guards (`src/SpearCAD.Core/Geometry/`, `Entities/`):**
+  - Translated `GeometryMath.TryComputeArcFromThreePoints` relative to `start` with scale-aware collinearity checks (eliminates catastrophic cancellation at UTM coordinates); normalized ray direction and rejected zero-length rays in `IntersectRayWithCircle`.
+  - Hardened `BoundingBox2D.IsEmpty`, `FromPoint`, `FromPoints`, and `Union` against `NaN`/`Infinity`.
+  - Guarded entity setters against `NaN`/`Infinity` (`Rectangle`, `Circle`, `Arc`, `Dimension`, `Text`, `Hatch`); auto-invalidated `TextEntity.MeasuredWidthWorld` on `Content`/`TextHeight` changes; prevented `ArcEntity` grip collapse from exploding to `360°` and clamped `ArcLength`; expanded `DimensionEntity` bounding box and `HitTest` to cover the rotated label text width.
+- **Modify, Selection & Snap Engine Fixes (`Modify/`, `Selection/`, `Snapping/`, `ArcTool.cs`):**
+  - Updated `GeometryTransformEngine.Mirror` to swap `DimensionEntity` `Horizontal ↔ Vertical` on 45°/135° axes (`Aligned` on oblique axes), preserve `RectangleEntity` on 45°/135° mirror axes, and deduplicate `originals` on in-place transforms.
+  - Preserved `GroupId` and rejected center clicks in `TrimEngine.TryTrimCircle`; added sector-based trimming for full-`360°` `ArcEntity` and skipped zero-length edges in `TryExtractClickedRectangleEdge`.
+  - Upgraded `OffsetEngine.TryOffsetPolyline` for closed polygons using `IsPointInPolygon` + signed area orientation, plus flipped-edge-direction and self-intersection collapse detection.
+  - Hardened `ArcTool` against center/collinear clicks in Center-Start-End mode and preserved points 1–2 on collinear 3-point clicks.
+  - Updated `SelectionEngine.TextIntersectsBox` to detect Crossing boxes strictly inside text bounds and prevented `ExpandGroup` from returning locked/hidden fallback entities.
+  - Fixed adjacent `PolylineEntity` skip and exact-`basePoint` Ortho+Grid snap in `SnapEngine`; added **aperture-box spatial pre-filtering** and cached circle/arc bounding boxes before pairwise intersection checks.
+- **Undo/Redo Reliability & Bounded History (`src/SpearCAD.Core/Commands/`):**
+  - Fixed `UpdateLayerCommand.Undo` to only restore `ActiveLayerName` on actual renames and deferred snapshot capture to `Execute()`.
+  - Deferred live index/entity snapshots to `Execute()` in `RemoveEntitiesCommand`, `ReplaceEntitiesCommand`, and `RemoveLayerCommand`; tracked actually-added items in `AddEntitiesCommand` / `AddLayerCommand`.
+  - Added reverse rollback on exception in `CompositeCommandAction.Execute()`.
+  - Upgraded `CommandHistoryManager` to peek-before-pop semantics with `MaxHistoryDepth = 250` (`LinkedList` eviction).
+- **BiDi Shaping, Export Scaling & Runtime Performance (`src/SpearCAD.App/`):**
+  - Fixed `TextShapingService` Arabic punctuation/decimal classification (`٫`, `٬`, `٪`, `،`, `؛`, `؟`), reversed/mirrored pure-neutral odd-level slices (e.g., `"غرفة (12)"` → `(12) غرفة`), expanded bracket resolution to `{}`/`<>`, protected `SKTypeface.Default` from disposal (`_ownsTypeface`), and added `SKFont`/`SKPaint` caching.
+  - Lowered `ViewportCamera.MinExportZoom` to `0.05` for large site PDFs.
+  - Updated `CadCanvasRenderer` with reusable scratch collections, O(L) per-frame layer dictionary, viewport bounding-box culling, and export-aware stroke/dimension-font scaling; added `null` checks, pre-export text width measurement, and resolution-proportional `strokeScale` in `CadExportService`.
+  - Implemented `IDisposable` and eliminated redundant move redraws in `SpearCanvasControl`; switched `MainViewModel.SyncAfterHistoryChange` to in-place `SyncFromModel()` layer updates and converted PNG/SVG/PDF exports to non-blocking `async` commands over detached document snapshots.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle3CoreAndPerfTests.cs` (6 multi-assertion regression suites; **197 / 197** passing).
+
+### Phase 14A (Bundle 4 — Wave 4A: Engineering Modify Tools, NF P 02-001 Hatching & Auto-Boundary) ✅
+- **Pure Core Modify Engines (`src/SpearCAD.Core/Modify/`):**
+  - `FilletChamferEngine`: `TryFillet` (supports `R = 0` sharp corner cleanup + positive radius tangent `ArcEntity`) and `TryChamfer` (symmetric/asymmetric `D1`/`D2` bevel `LineEntity`) with atomic Undo/Redo commands and locked/hidden layer guards.
+  - `GeometryTransformEngine.Scale`: uniform scaling around a base point across all 8 entity types (`PatternSpacing`/`TextHeight` scaled with safe floors); updated `Mirror` hatch angle reflection for new NF P 02-001 patterns.
+  - `StretchEngine`: crossing-window vertex-level stretch (preserving axis-aligned `RectangleEntity` on single-edge orthogonal stretch, promoting diagonal/corner stretches to closed `PolylineEntity`).
+  - `ArrayEngine`: Rectangular (`rows × columns`, max 500 items) and Polar (`360°`/partial angle, optional `rotateItems`) with per-instance `GroupId` remapping and shared preview builders.
+  - `ExplodeJoinEngine`: `TryExplode` (`Rectangle`/`Polyline`/`Hatch` → `Line`/`Circle`) and `TryJoin` (contiguous `Line`/open `Polyline` chaining with automatic loop closing and collinear simplification).
+  - `HatchBoundaryFinder`: planar face extraction (`BHATCH`-style) splitting intersecting segments, pruning degree-1 spurs, casting `+X` ray with jitter fallback, and walking the minimal CCW interior face enclosing the clicked seed point.
+- **NF P 02-001 Civil Engineering Hatching (`HatchEntity` + `CadCanvasRenderer` + `HatchTool`):**
+  - Extended `HatchPattern` with `ReinforcedConcrete`, `PlainConcrete`, `Brick`, `Earth`, and `Insulation` (preserving existing enum names for `.spearcad` compatibility).
+  - Implemented deterministic world-space vector rendering in `CadCanvasRenderer` (with export scaling and iteration caps) and auto-boundary detection + `AngleDegrees` support in `HatchTool`.
+- **Interactive Tools, UI, Shortcuts & Trilingual Localization (`src/SpearCAD.App/`):**
+  - Added `FilletTool`, `ChamferTool`, `ScaleTool`, `StretchTool`, and `ArrayTool`; generalized `IDrawingTool.ActiveMarquee` so `StretchTool` renders the green Crossing marquee; extended `DynamicInputMode` & `DynamicInputParser` (`FilletRadius`, `ChamferDistance`, `ScaleFactor`).
+  - Added 7 vector icons (`Icons.xaml`), Modify tool-rail entries, `Edit` menu & toolbar buttons (`Explode`/`Join`), contextual option panels (`Fillet`, `Chamfer`, `Array`, upgraded NF P 02-001 `Hatch` ComboBox + spacing + angle), canvas shortcuts (`F`, `Shift+F`, `S`, `Shift+S`, `Shift+A`, `Shift+X`, `J`), `CommandParser` EN/FR/AR aliases, and 100% key parity across `en.json`/`fr.json`/`ar.json`.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle4AModifyAndHatchTests.cs` (**234 / 234** total passing, `0 Warning(s), 0 Error(s)`).
+
+### Phase 14B (Bundle 4 — Wave 4B: DXF R12/R2000, Métré Summary & Trilingual Help) ✅
+- **Pure Core DXF Serializer (`src/SpearCAD.Core/Serialization/DxfSerializer.cs`):**
+  - Zero-dependency ASCII DXF R2000 (`AC1015`, `$INSUNITS=6` meters, UTF-8 no BOM) exporter with atomic temp-file save and flexible R12/R2000+ importer returning `DxfImportResult(Document, ImportedEntityCount, SkippedEntityCount)`.
+  - Round-trips `LTYPE`, `LAYER` (ACI + TrueColor `420`, visibility sign, lock flag, line weight), `LINE`, `LWPOLYLINE` (including `Rectangle`), R12 `POLYLINE+VERTEX+SEQEND`, `CIRCLE`, `ARC` (automatic CW→CCW angle normalization), `TEXT`/`MTEXT`, `DIMENSION`, and `HATCH` (polygon & circular loops + NF P 02-001 pattern mapping), skipping unsupported entities safely.
+- **Quantity Takeoff Engine (`src/SpearCAD.Core/Analysis/QuantityTakeoffEngine.cs`):**
+  - Per-layer aggregation of entity counts, linear lengths (`m`), closed-shape areas (`m²`), and hatched areas (`m²`) kept strictly separate to prevent double-counting.
+  - RFC-4180 CSV exporter saving with UTF-8 BOM for clean Arabic/French Excel display.
+- **Pedagogical Dialogs, Menus, Icons, Shortcuts & Localization (`src/SpearCAD.App/`):**
+  - `Dialogs/MetreSummaryDialog.xaml(.cs)`: dark-themed KPI cards, RTL-safe per-layer table, Copy Summary to clipboard, and localized CSV export.
+  - `Dialogs/HelpDialog.xaml(.cs)`: 3-tab dark-themed reference (`Keyboard Shortcuts`, `Trilingual Command Line EN/FR/AR`, `Quick Guide 1AS`).
+  - Added `Tools` & `Help` menus, `File → Import/Export DXF...`, quick `Métré` & Help buttons, `F1` shortcut, `Icon_Dxf`/`Icon_Metre`/`Icon_Help`, `CommandParser` aliases (`METRE`/`متري`, `HELP`/`مساعدة`), `MainViewModel` async `ExportDxfCommand` + unsaved-changes-guarded `ImportDxfCommand`, and 100% key parity across `en.json`/`fr.json`/`ar.json`.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle4BDxfAndPedagogyTests.cs` (**251 / 251** total passing, `0 Warning(s), 0 Error(s)`).
+
+### Phase 15 — Drafting UX Fixes (Circle R/Ø Input, Polyline Start-Snap & Auto-Close, Arc Numeric Input & Arabic-Indic Digits) ✅
+- **SnapEngine Active Draft Support (`src/SpearCAD.Core/Snapping/SnapEngine.cs`):** Added optional `extraSnapPoints` parameter to `ResolvePoint` and `FindBestObjectSnap` so in-progress draft vertices (like `PolylineTool`'s start vertex) participate in `Endpoint` OSNAP with the green square marker.
+- **Dynamic Input & Arabic-Indic Digits (`DynamicInputInfo`, `DynamicInputParser`, `SpearCanvasControl`):**
+  - Added `CircleRadius` (`R`) and `CircleDiameter` (`Ø`) dynamic input modes, initialized `_cursorScreen` on `OnCanvasMouseDown`, and added `FilletRadius`/`ChamferDistance` pre-click auto-commit.
+  - Normalized Arabic-Indic digits (`٠..٩`, `۰..۹`) and Arabic decimal separator (`٫`) across all numeric input modes.
+- **Tool Upgrades (`CircleTool`, `PolylineTool`, `ArcTool`):**
+  - `CircleTool`: defaults to `Radius (R)` with live numeric input (`Enter`) and AutoCAD-style `D`/`R` key toggle (plus contextual bar radio buttons) to switch between Radius and Diameter (`Ø`).
+  - `PolylineTool`: exposes prior vertices via `DraftSnapPoints`, auto-closes without duplicate vertex on clicking or numerically closing onto the start vertex, adds `Backspace` last-vertex undo, and adds live contextual `Close (C)` / `Finish (Enter)` / `Undo Point` buttons.
+  - `ArcTool`: supports numeric radius entry (Stage 1) and numeric sweep angle in degrees (Stage 2) in `CenterStartEnd` mode.
+- **Automated Tests:** Added `tests/SpearCAD.Tests/Bundle5DraftingUxFixesTests.cs` (**263 / 263** total passing, `0 Warning(s), 0 Error(s)`).
+
 ---
 
 ## 4. Key Engineering Decisions & Invariants (How We Did It)
@@ -263,7 +327,7 @@ flowchart TB
 
 ### Verified Baseline
 - **Build:** `0 Warning(s), 0 Error(s)`
-- **Tests:** **191 / 191 Passed** (`SpearCAD.Tests`)
+- **Tests:** **263 / 263 Passed** (`SpearCAD.Tests`)
 
 ### Commands (Windows PowerShell)
 When running inside the Antigravity sandbox on this machine, set the `DOTNET_CLI_*` variables and `--disable-build-servers -p:UseSharedCompilation=false -m:1` to avoid registry telemetry / sentinel / named-pipe build-server issues:
@@ -301,8 +365,10 @@ dotnet run --project src/SpearCAD.App
 - [x] **Phase 10 (v1.2b):** Scaled architectural PDF export (`SKDocument.CreatePdf`, A4/A3, `Fit`/`1:50`/`1:100`/`1:200`, Algerian `Cartouche` with HarfBuzz shaping) and built-in 1AS Practical Course `Logement` sample plan (160 passing tests).
 - [x] **Phase 11 (Bundle 1 — Stability & Data Safety):** `IsDirty`/`MarkClean` unsaved-changes guard, atomic `.spearcad` save, defensive deserialization, 4-stage `Esc`, `DynamicInputParser`, shortcut alignment (removed `F2`, `Shift+P` Pan, `+`/`-` zoom), mouse-capture/dialog fix, hidden/locked layer guards, caret-safe numeric options, and RTL `MessageBox` (179 passing tests).
 - [x] **Phase 12 (Bundle 2 — UI/UX Overhaul):** Vertical compact tool rail, full dark theme (`ComboBox`, `MenuItem` checkmarks/submenus, `ScrollBar`, `CheckBox`, `RadioButton`), resizable/collapsible sidebar, unified vector icons & app branding, improved Light Canvas mode, `TextAlignment.Right`, Arabic normalization in `CommandParser`, `AppSettingsService`, PDF live preview/warning & Cartouche RTL alignment (191 passing tests).
-- [ ] **Phase 13 (Bundle 3 — Core Math, BiDi & Performance):** `Mirror` dimension/text fixes, `Trim` circle group & 360° arc fixes, `Offset` concave/collapse guards, `ArcEntity`/`ArcTool` polish, `UpdateLayerCommand.Undo` & `CompositeCommandAction` snapshotting, `TextShapingService` Arabic decimal/bracket fixes & caching, `SnapEngine` spatial culling, async exports.
-- [ ] **Phase 14 (Bundle 4 — Engineering & Pedagogical Additions):** `Fillet/Chamfer`, `Scale/Stretch/Array`, `Explode/Join`, NF P 02-001 hatches & auto-boundary detection, reusable `Blocs`, `DXF` import/export, `Métré` summary, and built-in Help/shortcut guide.
+- [x] **Phase 13 (Bundle 3 — Core Math, BiDi & Performance):** UTM-safe 3-pt arc, ray normalization, `NaN` guards, `Mirror` dimension/rect fixes, `Trim` circle group & 360° arc, `Offset` closed-polygon orientation & collapse detection, `ArcTool` polish, `Selection`/`Snap` fixes & spatial culling, command deferred snapshotting/rollback/`MaxHistoryDepth`, Arabic decimal/bracket BiDi fixes & font caching, viewport culling, export scaling, in-place layer sync, and async exports (197 passing tests).
+- [x] **Phase 14A (Bundle 4 — Wave 4A):** `Fillet/Chamfer` (`R = 0` + arc + bevel), `Scale/Stretch/Array` (rect & polar), `Explode/Join`, NF P 02-001 hatch patterns (`ReinforcedConcrete`, `PlainConcrete`, `Brick`, `Earth`, `Insulation`), auto-boundary wall-cavity `HatchBoundaryFinder`, UI/shortcuts/i18n (234 passing tests).
+- [x] **Phase 14B (Bundle 4 — Wave 4B):** Pure ASCII `DXF` R12/R2000 import/export, Quantity Takeoff (`Métré` + CSV UTF-8 BOM), and built-in trilingual Help / Shortcut Cheat Sheet dialog (`F1`) (251 passing tests).
+- [x] **Phase 15 (Drafting UX Fixes):** `CircleTool` numeric `R`/`Ø` input (`D`/`R` keys + contextual bar), `PolylineTool` start-vertex Endpoint snap, auto-close & `Backspace` undo, `ArcTool` numeric radius/angle input, and Arabic-Indic digit normalization (263 passing tests).
 
 ---
 

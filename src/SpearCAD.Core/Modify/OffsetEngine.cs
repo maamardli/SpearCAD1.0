@@ -126,27 +126,53 @@ public static class OffsetEngine
             rawSegments.Add((poly.Vertices[^1], poly.Vertices[0]));
         }
 
-        if (rawSegments.Count == 0)
+        if (rawSegments.Count == 0 || (isClosed && rawSegments.Count < 3))
         {
             return false;
         }
 
-        // Determine consistent left/right orientation from the segment closest to the user's cursor.
-        int closestIdx = 0;
-        double minDist = double.PositiveInfinity;
-        for (int i = 0; i < rawSegments.Count; i++)
-        {
-            double d = GeometryMath.DistancePointToSegment(sidePoint, rawSegments[i].A, rawSegments[i].B);
-            if (d < minDist)
-            {
-                minDist = d;
-                closestIdx = i;
-            }
-        }
+        double sideSign;
+        double origSignedArea = 0.0;
+        bool clickInside = false;
 
-        (Point2D refA, Point2D refB) = rawSegments[closestIdx];
-        Vector2D refNormal = (refB - refA).Normalized().Perpendicular();
-        double sideSign = (sidePoint - refA).Dot(refNormal) >= 0.0 ? 1.0 : -1.0;
+        if (isClosed)
+        {
+            var ring = new List<Point2D>(rawSegments.Count);
+            foreach ((Point2D a, _) in rawSegments)
+            {
+                ring.Add(a);
+            }
+
+            origSignedArea = GeometryMath.ComputePolygonSignedArea(ring);
+            if (Math.Abs(origSignedArea) <= 1e-9)
+            {
+                return false;
+            }
+
+            clickInside = GeometryMath.IsPointInPolygon(sidePoint, ring);
+            // Perpendicular() is the left normal (-dy, dx): inward for CCW (+area), outward for CW (-area).
+            double inwardSign = origSignedArea > 0.0 ? 1.0 : -1.0;
+            sideSign = clickInside ? inwardSign : -inwardSign;
+        }
+        else
+        {
+            // Determine consistent left/right orientation from the segment closest to the user's cursor.
+            int closestIdx = 0;
+            double minDist = double.PositiveInfinity;
+            for (int i = 0; i < rawSegments.Count; i++)
+            {
+                double d = GeometryMath.DistancePointToSegment(sidePoint, rawSegments[i].A, rawSegments[i].B);
+                if (d < minDist)
+                {
+                    minDist = d;
+                    closestIdx = i;
+                }
+            }
+
+            (Point2D refA, Point2D refB) = rawSegments[closestIdx];
+            Vector2D refNormal = (refB - refA).Normalized().Perpendicular();
+            sideSign = (sidePoint - refA).Dot(refNormal) >= 0.0 ? 1.0 : -1.0;
+        }
 
         var shifted = new List<(Point2D S, Point2D E, Point2D OriginalStart)>(rawSegments.Count);
         foreach ((Point2D a, Point2D b) in rawSegments)
@@ -158,13 +184,21 @@ public static class OffsetEngine
         var offsetVertices = new List<Point2D>(rawSegments.Count + 1);
         double maxMiterDistance = distance * 10.0;
 
-        if (isClosed && shifted.Count >= 2)
+        if (isClosed && shifted.Count >= 3)
         {
             for (int i = 0; i < shifted.Count; i++)
             {
                 var prev = shifted[(i - 1 + shifted.Count) % shifted.Count];
                 var curr = shifted[i];
                 offsetVertices.Add(ComputeMiterVertex(prev.S, prev.E, curr.S, curr.E, curr.OriginalStart, maxMiterDistance));
+            }
+
+            double newSignedArea = GeometryMath.ComputePolygonSignedArea(offsetVertices);
+            if (!double.IsFinite(newSignedArea) ||
+                newSignedArea * origSignedArea <= 1e-9 ||
+                (clickInside && (HasFlippedEdgeDirection(rawSegments, offsetVertices) || HasSelfIntersection(offsetVertices))))
+            {
+                return false;
             }
         }
         else
@@ -185,6 +219,48 @@ public static class OffsetEngine
             ColorOverride = poly.ColorOverride
         };
         return true;
+    }
+
+    private static bool HasFlippedEdgeDirection(List<(Point2D A, Point2D B)> originalSegments, List<Point2D> offsetRing)
+    {
+        int n = originalSegments.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Vector2D origDir = originalSegments[i].B - originalSegments[i].A;
+            Vector2D newDir = offsetRing[(i + 1) % n] - offsetRing[i];
+            if (origDir.Dot(newDir) <= 1e-9)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasSelfIntersection(List<Point2D> ring)
+    {
+        int n = ring.Count;
+        for (int i = 0; i < n; i++)
+        {
+            Point2D a1 = ring[i];
+            Point2D a2 = ring[(i + 1) % n];
+            for (int j = i + 2; j < n; j++)
+            {
+                if (i == 0 && j == n - 1)
+                {
+                    continue;
+                }
+
+                Point2D b1 = ring[j];
+                Point2D b2 = ring[(j + 1) % n];
+                if (GeometryMath.TryIntersectSegments(a1, a2, b1, b2, out _))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static Point2D ComputeMiterVertex(

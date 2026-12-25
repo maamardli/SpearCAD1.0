@@ -41,11 +41,15 @@ public static class CadExportService
         ArgumentNullException.ThrowIfNull(options);
 
         int targetWidth = Math.Clamp(options.ImageWidthPx, 800, 6000);
-        (int width, int height, ViewportCamera camera) = ComputeExportLayout(document, targetWidth);
         EnsureParentDirectory(filePath);
 
         using var renderer = new CadCanvasRenderer();
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        PreMeasureTextEntities(document, renderer);
+        (int width, int height, ViewportCamera camera) = ComputeExportLayout(document, targetWidth);
+        float strokeScale = Math.Clamp(width / 1200f, 1.0f, 4.0f);
+
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul))
+                            ?? throw new InvalidOperationException("Failed to allocate PNG export surface.");
         renderer.RenderForExport(
             surface.Canvas,
             width,
@@ -53,10 +57,12 @@ public static class CadExportService
             document,
             camera,
             options.WhiteBackground,
-            options.IncludeGrid);
+            options.IncludeGrid,
+            strokeScale: strokeScale);
 
         using SKImage image = surface.Snapshot();
-        using SKData data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using SKData data = image.Encode(SKEncodedImageFormat.Png, 100)
+                            ?? throw new InvalidOperationException("Failed to encode PNG image.");
         using FileStream stream = File.Create(filePath);
         data.SaveTo(stream);
     }
@@ -67,12 +73,14 @@ public static class CadExportService
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
 
-        (int width, int height, ViewportCamera camera) = ComputeExportLayout(document, targetWidthPx: 1200);
         EnsureParentDirectory(filePath);
 
         using var renderer = new CadCanvasRenderer();
+        PreMeasureTextEntities(document, renderer);
+        (int width, int height, ViewportCamera camera) = ComputeExportLayout(document, targetWidthPx: 1200);
         using FileStream stream = File.Create(filePath);
-        using SKCanvas svgCanvas = SKSvgCanvas.Create(SKRect.Create(0, 0, width, height), stream);
+        using SKCanvas svgCanvas = SKSvgCanvas.Create(SKRect.Create(0, 0, width, height), stream)
+                                   ?? throw new InvalidOperationException("Failed to create SVG export canvas.");
         renderer.RenderForExport(
             svgCanvas,
             width,
@@ -226,12 +234,14 @@ public static class CadExportService
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
 
-        PdfSheetLayout layout = ComputePdfLayout(document.GetExtents(), options);
         EnsureParentDirectory(filePath);
 
         using var renderer = new CadCanvasRenderer();
+        PreMeasureTextEntities(document, renderer);
+        PdfSheetLayout layout = ComputePdfLayout(document.GetExtents(), options);
         using FileStream stream = File.Create(filePath);
-        using SKDocument pdfDoc = SKDocument.CreatePdf(stream);
+        using SKDocument pdfDoc = SKDocument.CreatePdf(stream)
+                                  ?? throw new InvalidOperationException("Failed to create PDF document.");
         using SKCanvas canvas = pdfDoc.BeginPage(layout.PageWidthPt, layout.PageHeightPt);
 
         canvas.Clear(SKColors.White);
@@ -440,6 +450,19 @@ public static class CadExportService
         double padding = Math.Max(56.0, targetWidthPx * 0.045);
         camera.ZoomToExtents(extents, targetWidthPx, height, padding);
         return (targetWidthPx, height, camera);
+    }
+
+    private static void PreMeasureTextEntities(CadDocument document, CadCanvasRenderer renderer)
+    {
+        foreach (SpearCAD.Core.Entities.CadEntity entity in document.Entities)
+        {
+            if (entity is SpearCAD.Core.Entities.TextEntity text &&
+                text.MeasuredWidthWorld is null &&
+                !string.IsNullOrWhiteSpace(text.Content))
+            {
+                text.MeasuredWidthWorld = renderer.MeasureWorldWidth(text.Content, text.TextHeight);
+            }
+        }
     }
 
     private static void EnsureParentDirectory(string filePath)

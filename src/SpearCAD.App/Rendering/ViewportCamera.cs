@@ -9,6 +9,7 @@ namespace SpearCAD.App.Rendering;
 public sealed class ViewportCamera
 {
     public const double MinZoom = 2.0;
+    public const double MinExportZoom = 0.05;
     public const double MaxZoom = 20000.0;
     public const double DefaultZoom = 60.0; // 60 DIPs per meter (~12m x 8m apartment fits nicely)
 
@@ -66,7 +67,7 @@ public sealed class ViewportCamera
     /// </summary>
     public void SetView(Point2D worldCenter, Point2D screenCenter, double zoom)
     {
-        Zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+        Zoom = Math.Clamp(zoom, MinExportZoom, MaxZoom);
         WorldOriginOnScreen = new Point2D(
             screenCenter.X - worldCenter.X * Zoom,
             screenCenter.Y + worldCenter.Y * Zoom);

@@ -618,13 +618,14 @@ public static class GeometryMath
         double radius,
         double minRayDistance = 1e-5)
     {
-        if (radius <= 1e-12)
+        if (radius <= 1e-12 || rayUnitDir.LengthSquared <= 1e-18)
         {
             return [];
         }
 
+        Vector2D dir = rayUnitDir.Normalized();
         Vector2D f = rayOrigin - center;
-        double b = f.Dot(rayUnitDir);
+        double b = f.Dot(dir);
         double c = f.LengthSquared - radius * radius;
         double disc = b * b - c;
 
@@ -640,12 +641,12 @@ public static class GeometryMath
         var hits = new List<(double Distance, Point2D Point)>(2);
         if (t1 > minRayDistance)
         {
-            hits.Add((t1, rayOrigin + rayUnitDir * t1));
+            hits.Add((t1, rayOrigin + dir * t1));
         }
 
         if (Math.Abs(t2 - t1) > 1e-9 && t2 > minRayDistance)
         {
-            hits.Add((t2, rayOrigin + rayUnitDir * t2));
+            hits.Add((t2, rayOrigin + dir * t2));
         }
 
         return hits;
@@ -702,24 +703,25 @@ public static class GeometryMath
         startAngle = 0.0;
         sweepAngle = 0.0;
 
-        double d = 2.0 * (
-            start.X * (through.Y - end.Y) +
-            through.X * (end.Y - start.Y) +
-            end.X * (start.Y - through.Y));
+        double ax = through.X - start.X;
+        double ay = through.Y - start.Y;
+        double bx = end.X - start.X;
+        double by = end.Y - start.Y;
 
-        if (Math.Abs(d) <= 1e-9)
+        double a2 = ax * ax + ay * ay;
+        double b2 = bx * bx + by * by;
+        double d = 2.0 * (ax * by - ay * bx);
+        double scale = Math.Max(1.0, a2 + b2);
+
+        if (!double.IsFinite(d) || Math.Abs(d) <= 1e-12 * scale)
         {
             return false;
         }
 
-        double s1 = start.X * start.X + start.Y * start.Y;
-        double s2 = through.X * through.X + through.Y * through.Y;
-        double s3 = end.X * end.X + end.Y * end.Y;
+        double ux = (by * a2 - ay * b2) / d;
+        double uy = (ax * b2 - bx * a2) / d;
 
-        double ux = (s1 * (through.Y - end.Y) + s2 * (end.Y - start.Y) + s3 * (start.Y - through.Y)) / d;
-        double uy = (s1 * (end.X - through.X) + s2 * (start.X - end.X) + s3 * (through.X - start.X)) / d;
-
-        center = new Point2D(ux, uy);
+        center = new Point2D(start.X + ux, start.Y + uy);
         radius = center.DistanceTo(start);
         if (!double.IsFinite(radius) || radius <= 1e-6 || radius > 1e7)
         {
