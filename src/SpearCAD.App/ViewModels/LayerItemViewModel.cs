@@ -1,7 +1,7 @@
-using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Layers;
+using System.Windows.Media;
 
 namespace SpearCAD.App.ViewModels;
 

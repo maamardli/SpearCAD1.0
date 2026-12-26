@@ -1,5 +1,5 @@
-using System.Globalization;
 using SpearCAD.App.Tools;
+using System.Globalization;
 
 namespace SpearCAD.App.Controls;
 

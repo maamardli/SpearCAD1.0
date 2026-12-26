@@ -80,119 +80,119 @@ public static class GeometryTransformEngine
         switch (entity)
         {
             case LineEntity line:
-            {
-                var copy = (LineEntity)line.Clone();
-                copy.Start = GeometryMath.RotatePoint(line.Start, center, angleRadians);
-                copy.End = GeometryMath.RotatePoint(line.End, center, angleRadians);
-                return copy;
-            }
+                {
+                    var copy = (LineEntity)line.Clone();
+                    copy.Start = GeometryMath.RotatePoint(line.Start, center, angleRadians);
+                    copy.End = GeometryMath.RotatePoint(line.End, center, angleRadians);
+                    return copy;
+                }
 
             case RectangleEntity rect:
-            {
-                Point2D[] corners =
-                [
-                    GeometryMath.RotatePoint(rect.BottomLeft, center, angleRadians),
+                {
+                    Point2D[] corners =
+                    [
+                        GeometryMath.RotatePoint(rect.BottomLeft, center, angleRadians),
                     GeometryMath.RotatePoint(rect.BottomRight, center, angleRadians),
                     GeometryMath.RotatePoint(rect.TopRight, center, angleRadians),
                     GeometryMath.RotatePoint(rect.TopLeft, center, angleRadians)
-                ];
+                    ];
 
-                if (IsOrthogonalAngle(angleRadians))
-                {
-                    BoundingBox2D box = BoundingBox2D.FromPoints(corners);
-                    var rotatedRect = new RectangleEntity(box.Min, box.Width, box.Height)
+                    if (IsOrthogonalAngle(angleRadians))
+                    {
+                        BoundingBox2D box = BoundingBox2D.FromPoints(corners);
+                        var rotatedRect = new RectangleEntity(box.Min, box.Width, box.Height)
+                        {
+                            LayerName = rect.LayerName,
+                            ColorOverride = rect.ColorOverride,
+                            GroupId = rect.GroupId
+                        };
+                        return rotatedRect;
+                    }
+
+                    return new PolylineEntity(corners, isClosed: true)
                     {
                         LayerName = rect.LayerName,
                         ColorOverride = rect.ColorOverride,
                         GroupId = rect.GroupId
                     };
-                    return rotatedRect;
                 }
-
-                return new PolylineEntity(corners, isClosed: true)
-                {
-                    LayerName = rect.LayerName,
-                    ColorOverride = rect.ColorOverride,
-                    GroupId = rect.GroupId
-                };
-            }
 
             case PolylineEntity poly:
-            {
-                var copy = (PolylineEntity)poly.Clone();
-                for (int i = 0; i < copy.Vertices.Count; i++)
                 {
-                    copy.Vertices[i] = GeometryMath.RotatePoint(copy.Vertices[i], center, angleRadians);
+                    var copy = (PolylineEntity)poly.Clone();
+                    for (int i = 0; i < copy.Vertices.Count; i++)
+                    {
+                        copy.Vertices[i] = GeometryMath.RotatePoint(copy.Vertices[i], center, angleRadians);
+                    }
+                    return copy;
                 }
-                return copy;
-            }
 
             case CircleEntity circle:
-            {
-                var copy = (CircleEntity)circle.Clone();
-                copy.Center = GeometryMath.RotatePoint(circle.Center, center, angleRadians);
-                return copy;
-            }
+                {
+                    var copy = (CircleEntity)circle.Clone();
+                    copy.Center = GeometryMath.RotatePoint(circle.Center, center, angleRadians);
+                    return copy;
+                }
 
             case ArcEntity arc:
-            {
-                var copy = (ArcEntity)arc.Clone();
-                copy.Center = GeometryMath.RotatePoint(arc.Center, center, angleRadians);
-                copy.StartAngle = GeometryMath.NormalizeAngle(arc.StartAngle + angleRadians);
-                return copy;
-            }
+                {
+                    var copy = (ArcEntity)arc.Clone();
+                    copy.Center = GeometryMath.RotatePoint(arc.Center, center, angleRadians);
+                    copy.StartAngle = GeometryMath.NormalizeAngle(arc.StartAngle + angleRadians);
+                    return copy;
+                }
 
             case DimensionEntity dim:
-            {
-                var copy = (DimensionEntity)dim.Clone();
-                copy.Point1 = GeometryMath.RotatePoint(dim.Point1, center, angleRadians);
-                copy.Point2 = GeometryMath.RotatePoint(dim.Point2, center, angleRadians);
-                copy.DimensionLinePoint = GeometryMath.RotatePoint(dim.DimensionLinePoint, center, angleRadians);
-
-                if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
                 {
-                    if (Math.Abs(Math.Cos(angleRadians)) <= 1e-6)
-                    {
-                        copy.Mode = copy.Mode == DimensionMode.Horizontal
-                            ? DimensionMode.Vertical
-                            : DimensionMode.Horizontal;
-                    }
-                    else if (Math.Abs(Math.Sin(angleRadians)) > 1e-6)
-                    {
-                        copy.Mode = DimensionMode.Aligned;
-                    }
-                }
+                    var copy = (DimensionEntity)dim.Clone();
+                    copy.Point1 = GeometryMath.RotatePoint(dim.Point1, center, angleRadians);
+                    copy.Point2 = GeometryMath.RotatePoint(dim.Point2, center, angleRadians);
+                    copy.DimensionLinePoint = GeometryMath.RotatePoint(dim.DimensionLinePoint, center, angleRadians);
 
-                return copy;
-            }
+                    if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
+                    {
+                        if (Math.Abs(Math.Cos(angleRadians)) <= 1e-6)
+                        {
+                            copy.Mode = copy.Mode == DimensionMode.Horizontal
+                                ? DimensionMode.Vertical
+                                : DimensionMode.Horizontal;
+                        }
+                        else if (Math.Abs(Math.Sin(angleRadians)) > 1e-6)
+                        {
+                            copy.Mode = DimensionMode.Aligned;
+                        }
+                    }
+
+                    return copy;
+                }
 
             case TextEntity text:
-            {
-                var copy = (TextEntity)text.Clone();
-                copy.InsertionPoint = GeometryMath.RotatePoint(text.InsertionPoint, center, angleRadians);
-                copy.RotationRadians = GeometryMath.NormalizeAngle(text.RotationRadians + angleRadians);
-                return copy;
-            }
+                {
+                    var copy = (TextEntity)text.Clone();
+                    copy.InsertionPoint = GeometryMath.RotatePoint(text.InsertionPoint, center, angleRadians);
+                    copy.RotationRadians = GeometryMath.NormalizeAngle(text.RotationRadians + angleRadians);
+                    return copy;
+                }
 
             case HatchEntity hatch:
-            {
-                var copy = (HatchEntity)hatch.Clone();
-                if (copy.IsCircular)
                 {
-                    copy.CircleCenter = GeometryMath.RotatePoint(hatch.CircleCenter!.Value, center, angleRadians);
-                }
-                else
-                {
-                    for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                    var copy = (HatchEntity)hatch.Clone();
+                    if (copy.IsCircular)
                     {
-                        copy.BoundaryVertices[i] = GeometryMath.RotatePoint(copy.BoundaryVertices[i], center, angleRadians);
+                        copy.CircleCenter = GeometryMath.RotatePoint(hatch.CircleCenter!.Value, center, angleRadians);
                     }
-                }
+                    else
+                    {
+                        for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                        {
+                            copy.BoundaryVertices[i] = GeometryMath.RotatePoint(copy.BoundaryVertices[i], center, angleRadians);
+                        }
+                    }
 
-                copy.PatternAngleDegrees = GeometryMath.NormalizeDegrees(
-                    hatch.PatternAngleDegrees + GeometryMath.RadiansToDegrees(angleRadians));
-                return copy;
-            }
+                    copy.PatternAngleDegrees = GeometryMath.NormalizeDegrees(
+                        hatch.PatternAngleDegrees + GeometryMath.RadiansToDegrees(angleRadians));
+                    return copy;
+                }
 
             default:
                 throw new NotSupportedException($"Rotation is not supported for {entity.GetType().Name}.");
@@ -215,29 +215,37 @@ public static class GeometryTransformEngine
         switch (entity)
         {
             case LineEntity line:
-            {
-                var copy = (LineEntity)line.Clone();
-                copy.Start = GeometryMath.MirrorPoint(line.Start, axisStart, axisEnd);
-                copy.End = GeometryMath.MirrorPoint(line.End, axisStart, axisEnd);
-                return copy;
-            }
+                {
+                    var copy = (LineEntity)line.Clone();
+                    copy.Start = GeometryMath.MirrorPoint(line.Start, axisStart, axisEnd);
+                    copy.End = GeometryMath.MirrorPoint(line.End, axisStart, axisEnd);
+                    return copy;
+                }
 
             case RectangleEntity rect:
-            {
-                Point2D[] corners =
-                [
-                    GeometryMath.MirrorPoint(rect.BottomLeft, axisStart, axisEnd),
+                {
+                    Point2D[] corners =
+                    [
+                        GeometryMath.MirrorPoint(rect.BottomLeft, axisStart, axisEnd),
                     GeometryMath.MirrorPoint(rect.BottomRight, axisStart, axisEnd),
                     GeometryMath.MirrorPoint(rect.TopRight, axisStart, axisEnd),
                     GeometryMath.MirrorPoint(rect.TopLeft, axisStart, axisEnd)
-                ];
+                    ];
 
-                if (Math.Abs(axisDir.X) <= 1e-6 ||
-                    Math.Abs(axisDir.Y) <= 1e-6 ||
-                    Math.Abs(Math.Abs(axisDir.X) - Math.Abs(axisDir.Y)) <= 1e-6)
-                {
-                    BoundingBox2D box = BoundingBox2D.FromPoints(corners);
-                    return new RectangleEntity(box.Min, box.Width, box.Height)
+                    if (Math.Abs(axisDir.X) <= 1e-6 ||
+                        Math.Abs(axisDir.Y) <= 1e-6 ||
+                        Math.Abs(Math.Abs(axisDir.X) - Math.Abs(axisDir.Y)) <= 1e-6)
+                    {
+                        BoundingBox2D box = BoundingBox2D.FromPoints(corners);
+                        return new RectangleEntity(box.Min, box.Width, box.Height)
+                        {
+                            LayerName = rect.LayerName,
+                            ColorOverride = rect.ColorOverride,
+                            GroupId = rect.GroupId
+                        };
+                    }
+
+                    return new PolylineEntity(corners, isClosed: true)
                     {
                         LayerName = rect.LayerName,
                         ColorOverride = rect.ColorOverride,
@@ -245,105 +253,97 @@ public static class GeometryTransformEngine
                     };
                 }
 
-                return new PolylineEntity(corners, isClosed: true)
-                {
-                    LayerName = rect.LayerName,
-                    ColorOverride = rect.ColorOverride,
-                    GroupId = rect.GroupId
-                };
-            }
-
             case PolylineEntity poly:
-            {
-                var copy = (PolylineEntity)poly.Clone();
-                for (int i = 0; i < copy.Vertices.Count; i++)
                 {
-                    copy.Vertices[i] = GeometryMath.MirrorPoint(copy.Vertices[i], axisStart, axisEnd);
+                    var copy = (PolylineEntity)poly.Clone();
+                    for (int i = 0; i < copy.Vertices.Count; i++)
+                    {
+                        copy.Vertices[i] = GeometryMath.MirrorPoint(copy.Vertices[i], axisStart, axisEnd);
+                    }
+                    return copy;
                 }
-                return copy;
-            }
 
             case CircleEntity circle:
-            {
-                var copy = (CircleEntity)circle.Clone();
-                copy.Center = GeometryMath.MirrorPoint(circle.Center, axisStart, axisEnd);
-                return copy;
-            }
+                {
+                    var copy = (CircleEntity)circle.Clone();
+                    copy.Center = GeometryMath.MirrorPoint(circle.Center, axisStart, axisEnd);
+                    return copy;
+                }
 
             case ArcEntity arc:
-            {
-                var copy = (ArcEntity)arc.Clone();
-                copy.Center = GeometryMath.MirrorPoint(arc.Center, axisStart, axisEnd);
-                copy.StartAngle = GeometryMath.NormalizeAngle(2.0 * axisAngle - arc.StartAngle);
-                copy.SweepAngle = -arc.SweepAngle;
-                return copy;
-            }
+                {
+                    var copy = (ArcEntity)arc.Clone();
+                    copy.Center = GeometryMath.MirrorPoint(arc.Center, axisStart, axisEnd);
+                    copy.StartAngle = GeometryMath.NormalizeAngle(2.0 * axisAngle - arc.StartAngle);
+                    copy.SweepAngle = -arc.SweepAngle;
+                    return copy;
+                }
 
             case DimensionEntity dim:
-            {
-                var copy = (DimensionEntity)dim.Clone();
-                copy.Point1 = GeometryMath.MirrorPoint(dim.Point1, axisStart, axisEnd);
-                copy.Point2 = GeometryMath.MirrorPoint(dim.Point2, axisStart, axisEnd);
-                copy.DimensionLinePoint = GeometryMath.MirrorPoint(dim.DimensionLinePoint, axisStart, axisEnd);
-
-                if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
                 {
-                    double origDir = copy.Mode == DimensionMode.Horizontal ? 0.0 : Math.PI * 0.5;
-                    double mirroredDir = 2.0 * axisAngle - origDir;
-                    double sinVal = Math.Abs(Math.Sin(mirroredDir));
-                    double cosVal = Math.Abs(Math.Cos(mirroredDir));
+                    var copy = (DimensionEntity)dim.Clone();
+                    copy.Point1 = GeometryMath.MirrorPoint(dim.Point1, axisStart, axisEnd);
+                    copy.Point2 = GeometryMath.MirrorPoint(dim.Point2, axisStart, axisEnd);
+                    copy.DimensionLinePoint = GeometryMath.MirrorPoint(dim.DimensionLinePoint, axisStart, axisEnd);
 
-                    if (sinVal <= 1e-6)
+                    if (copy.Mode is DimensionMode.Horizontal or DimensionMode.Vertical)
                     {
-                        copy.Mode = DimensionMode.Horizontal;
+                        double origDir = copy.Mode == DimensionMode.Horizontal ? 0.0 : Math.PI * 0.5;
+                        double mirroredDir = 2.0 * axisAngle - origDir;
+                        double sinVal = Math.Abs(Math.Sin(mirroredDir));
+                        double cosVal = Math.Abs(Math.Cos(mirroredDir));
+
+                        if (sinVal <= 1e-6)
+                        {
+                            copy.Mode = DimensionMode.Horizontal;
+                        }
+                        else if (cosVal <= 1e-6)
+                        {
+                            copy.Mode = DimensionMode.Vertical;
+                        }
+                        else
+                        {
+                            copy.Mode = DimensionMode.Aligned;
+                        }
                     }
-                    else if (cosVal <= 1e-6)
+
+                    return copy;
+                }
+
+            case TextEntity text:
+                {
+                    // Standard architectural MIRRTEXT=0 behavior: mirror insertion anchor while keeping text upright/legible.
+                    var copy = (TextEntity)text.Clone();
+                    copy.InsertionPoint = GeometryMath.MirrorPoint(text.InsertionPoint, axisStart, axisEnd);
+                    return copy;
+                }
+
+            case HatchEntity hatch:
+                {
+                    var copy = (HatchEntity)hatch.Clone();
+                    if (copy.IsCircular)
                     {
-                        copy.Mode = DimensionMode.Vertical;
+                        copy.CircleCenter = GeometryMath.MirrorPoint(hatch.CircleCenter!.Value, axisStart, axisEnd);
                     }
                     else
                     {
-                        copy.Mode = DimensionMode.Aligned;
+                        for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                        {
+                            copy.BoundaryVertices[i] = GeometryMath.MirrorPoint(copy.BoundaryVertices[i], axisStart, axisEnd);
+                        }
                     }
-                }
 
-                return copy;
-            }
-
-            case TextEntity text:
-            {
-                // Standard architectural MIRRTEXT=0 behavior: mirror insertion anchor while keeping text upright/legible.
-                var copy = (TextEntity)text.Clone();
-                copy.InsertionPoint = GeometryMath.MirrorPoint(text.InsertionPoint, axisStart, axisEnd);
-                return copy;
-            }
-
-            case HatchEntity hatch:
-            {
-                var copy = (HatchEntity)hatch.Clone();
-                if (copy.IsCircular)
-                {
-                    copy.CircleCenter = GeometryMath.MirrorPoint(hatch.CircleCenter!.Value, axisStart, axisEnd);
-                }
-                else
-                {
-                    for (int i = 0; i < copy.BoundaryVertices.Count; i++)
+                    double axisDeg = GeometryMath.RadiansToDegrees(axisAngle);
+                    copy.PatternAngleDegrees = hatch.Pattern switch
                     {
-                        copy.BoundaryVertices[i] = GeometryMath.MirrorPoint(copy.BoundaryVertices[i], axisStart, axisEnd);
-                    }
+                        HatchPattern.Diagonal45 or HatchPattern.ReinforcedConcrete or HatchPattern.Earth
+                            => GeometryMath.NormalizeDegrees(2.0 * axisDeg - 90.0 - hatch.PatternAngleDegrees),
+                        HatchPattern.CrossGrid or HatchPattern.Brick or HatchPattern.Insulation or HatchPattern.PlainConcrete
+                            => GeometryMath.NormalizeDegrees(2.0 * axisDeg - hatch.PatternAngleDegrees),
+                        _ => hatch.PatternAngleDegrees
+                    };
+                    return copy;
                 }
-
-                double axisDeg = GeometryMath.RadiansToDegrees(axisAngle);
-                copy.PatternAngleDegrees = hatch.Pattern switch
-                {
-                    HatchPattern.Diagonal45 or HatchPattern.ReinforcedConcrete or HatchPattern.Earth
-                        => GeometryMath.NormalizeDegrees(2.0 * axisDeg - 90.0 - hatch.PatternAngleDegrees),
-                    HatchPattern.CrossGrid or HatchPattern.Brick or HatchPattern.Insulation or HatchPattern.PlainConcrete
-                        => GeometryMath.NormalizeDegrees(2.0 * axisDeg - hatch.PatternAngleDegrees),
-                    _ => hatch.PatternAngleDegrees
-                };
-                return copy;
-            }
 
             default:
                 throw new NotSupportedException($"Mirror is not supported for {entity.GetType().Name}.");

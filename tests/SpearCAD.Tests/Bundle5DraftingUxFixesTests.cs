@@ -1,10 +1,10 @@
-using System.Windows.Input;
 using SpearCAD.App.Controls;
 using SpearCAD.App.Tools;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Snapping;
+using System.Windows.Input;
 using Xunit;
 
 namespace SpearCAD.Tests;

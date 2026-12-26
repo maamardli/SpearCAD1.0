@@ -1,13 +1,13 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
 using SkiaSharp;
 using SpearCAD.App.Export;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Services;
 using SpearCAD.App.Themes;
 using SpearCAD.Core.Geometry;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace SpearCAD.App.Dialogs;
 

@@ -1,6 +1,6 @@
-using System.Text.Json.Serialization;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
+using System.Text.Json.Serialization;
 
 namespace SpearCAD.Core.Entities;
 

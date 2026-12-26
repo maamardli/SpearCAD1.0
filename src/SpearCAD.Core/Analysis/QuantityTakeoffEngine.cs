@@ -1,8 +1,8 @@
-using System.Globalization;
-using System.Text;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Layers;
+using System.Globalization;
+using System.Text;
 
 namespace SpearCAD.Core.Analysis;
 

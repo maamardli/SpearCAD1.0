@@ -1,9 +1,8 @@
-using System.Windows.Input;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
-using SpearCAD.Core.Layers;
 using SpearCAD.Core.Modify;
+using System.Windows.Input;
 
 namespace SpearCAD.App.Tools;
 

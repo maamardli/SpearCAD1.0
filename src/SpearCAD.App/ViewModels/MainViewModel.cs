@@ -1,6 +1,3 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SpearCAD.App.Commands;
@@ -18,6 +15,9 @@ using SpearCAD.Core.Layers;
 using SpearCAD.Core.Modify;
 using SpearCAD.Core.Samples;
 using SpearCAD.Core.Serialization;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
 
 namespace SpearCAD.App.ViewModels;
 

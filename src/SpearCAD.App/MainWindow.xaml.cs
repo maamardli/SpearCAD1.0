@@ -1,8 +1,3 @@
-using System.ComponentModel;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using Microsoft.Win32;
 using SpearCAD.App.Dialogs;
 using SpearCAD.App.Export;
@@ -12,6 +7,11 @@ using SpearCAD.App.Tools;
 using SpearCAD.App.ViewModels;
 using SpearCAD.Core.Layers;
 using SpearCAD.Core.Serialization;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace SpearCAD.App;
 

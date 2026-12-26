@@ -1,7 +1,7 @@
-using System.Windows;
-using System.Windows.Input;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Themes;
+using System.Windows;
+using System.Windows.Input;
 
 namespace SpearCAD.App.Dialogs;
 

@@ -1,12 +1,11 @@
-using System.Windows.Input;
 using SpearCAD.App.Tools;
-using SpearCAD.Core.Commands;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
 using SpearCAD.Core.Modify;
 using SpearCAD.Core.Serialization;
+using System.Windows.Input;
 using Xunit;
 
 namespace SpearCAD.Tests;

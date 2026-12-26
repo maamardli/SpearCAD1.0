@@ -1,9 +1,8 @@
-using System.Globalization;
-using System.Windows;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Themes;
 using SpearCAD.App.Tools;
-using SpearCAD.Core.Entities;
+using System.Globalization;
+using System.Windows;
 
 namespace SpearCAD.App.Dialogs;
 

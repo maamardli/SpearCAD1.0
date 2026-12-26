@@ -1,7 +1,7 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SpearCAD.App.Localization;
 

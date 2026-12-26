@@ -1,6 +1,6 @@
-using System.Windows;
 using SpearCAD.App.Localization;
 using SpearCAD.App.Themes;
+using System.Windows;
 
 namespace SpearCAD.App.Dialogs;
 

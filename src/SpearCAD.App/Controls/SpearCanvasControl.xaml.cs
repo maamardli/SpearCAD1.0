@@ -1,8 +1,3 @@
-using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
 using SpearCAD.App.Localization;
@@ -13,6 +8,11 @@ using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Snapping;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 namespace SpearCAD.App.Controls;
 

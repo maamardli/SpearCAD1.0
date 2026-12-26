@@ -1,7 +1,7 @@
-using System.Globalization;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
 using SpearCAD.Core.Geometry;
+using System.Globalization;
 
 namespace SpearCAD.App.Rendering;
 

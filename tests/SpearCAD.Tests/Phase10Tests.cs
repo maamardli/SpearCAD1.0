@@ -1,4 +1,3 @@
-using System.Text;
 using SpearCAD.App.Export;
 using SpearCAD.App.ViewModels;
 using SpearCAD.Core.Document;
@@ -7,6 +6,7 @@ using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
 using SpearCAD.Core.Samples;
 using SpearCAD.Core.Serialization;
+using System.Text;
 using Xunit;
 
 namespace SpearCAD.Tests;

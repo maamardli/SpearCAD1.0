@@ -1,11 +1,11 @@
+using SpearCAD.App.Localization;
+using SpearCAD.App.Themes;
+using SpearCAD.Core.Layers;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using SpearCAD.App.Localization;
-using SpearCAD.App.Themes;
-using SpearCAD.Core.Layers;
 
 namespace SpearCAD.App.Dialogs;
 

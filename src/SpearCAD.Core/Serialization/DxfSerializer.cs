@@ -1,10 +1,10 @@
-using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
 using SpearCAD.Core.Document;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SpearCAD.Core.Serialization;
 
@@ -423,83 +423,83 @@ public static partial class DxfSerializer
                 break;
 
             case ArcEntity arc:
-            {
-                // DXF ARC always sweeps CCW from code 50 to code 51.
-                double startDeg;
-                double endDeg;
-                if (arc.SweepAngle >= 0.0)
                 {
-                    startDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle));
-                    endDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle + arc.SweepAngle));
-                }
-                else
-                {
-                    startDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle + arc.SweepAngle));
-                    endDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle));
-                }
+                    // DXF ARC always sweeps CCW from code 50 to code 51.
+                    double startDeg;
+                    double endDeg;
+                    if (arc.SweepAngle >= 0.0)
+                    {
+                        startDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle));
+                        endDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle + arc.SweepAngle));
+                    }
+                    else
+                    {
+                        startDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle + arc.SweepAngle));
+                        endDeg = GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(arc.StartAngle));
+                    }
 
-                Pair(sb, 0, "ARC");
-                WriteCommonEntityProps(sb, arc);
-                Pair(sb, 10, arc.Center.X);
-                Pair(sb, 20, arc.Center.Y);
-                Pair(sb, 30, 0.0);
-                Pair(sb, 40, arc.Radius);
-                Pair(sb, 50, startDeg);
-                Pair(sb, 51, endDeg);
-                break;
-            }
+                    Pair(sb, 0, "ARC");
+                    WriteCommonEntityProps(sb, arc);
+                    Pair(sb, 10, arc.Center.X);
+                    Pair(sb, 20, arc.Center.Y);
+                    Pair(sb, 30, 0.0);
+                    Pair(sb, 40, arc.Radius);
+                    Pair(sb, 50, startDeg);
+                    Pair(sb, 51, endDeg);
+                    break;
+                }
 
             case TextEntity text:
-            {
-                string sanitized = text.Content.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
-                int alignCode = text.Alignment switch
                 {
-                    TextAlignment.Center => 1,
-                    TextAlignment.Right => 2,
-                    _ => 0
-                };
+                    string sanitized = text.Content.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+                    int alignCode = text.Alignment switch
+                    {
+                        TextAlignment.Center => 1,
+                        TextAlignment.Right => 2,
+                        _ => 0
+                    };
 
-                Pair(sb, 0, "TEXT");
-                WriteCommonEntityProps(sb, text);
-                Pair(sb, 10, text.InsertionPoint.X);
-                Pair(sb, 20, text.InsertionPoint.Y);
-                Pair(sb, 30, 0.0);
-                Pair(sb, 40, text.TextHeight);
-                Pair(sb, 1, sanitized);
-                Pair(sb, 50, GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(text.RotationRadians)));
-                Pair(sb, 72, alignCode.ToString(CultureInfo.InvariantCulture));
-                if (alignCode != 0)
-                {
-                    Pair(sb, 11, text.InsertionPoint.X);
-                    Pair(sb, 21, text.InsertionPoint.Y);
-                    Pair(sb, 31, 0.0);
+                    Pair(sb, 0, "TEXT");
+                    WriteCommonEntityProps(sb, text);
+                    Pair(sb, 10, text.InsertionPoint.X);
+                    Pair(sb, 20, text.InsertionPoint.Y);
+                    Pair(sb, 30, 0.0);
+                    Pair(sb, 40, text.TextHeight);
+                    Pair(sb, 1, sanitized);
+                    Pair(sb, 50, GeometryMath.NormalizeDegrees(GeometryMath.RadiansToDegrees(text.RotationRadians)));
+                    Pair(sb, 72, alignCode.ToString(CultureInfo.InvariantCulture));
+                    if (alignCode != 0)
+                    {
+                        Pair(sb, 11, text.InsertionPoint.X);
+                        Pair(sb, 21, text.InsertionPoint.Y);
+                        Pair(sb, 31, 0.0);
+                    }
+                    break;
                 }
-                break;
-            }
 
             case DimensionEntity dim:
-            {
-                int dimType = dim.Mode == DimensionMode.Aligned ? 1 : 0;
-                double dimAngle = dim.Mode == DimensionMode.Vertical ? 90.0 : 0.0;
+                {
+                    int dimType = dim.Mode == DimensionMode.Aligned ? 1 : 0;
+                    double dimAngle = dim.Mode == DimensionMode.Vertical ? 90.0 : 0.0;
 
-                Pair(sb, 0, "DIMENSION");
-                WriteCommonEntityProps(sb, dim);
-                Pair(sb, 10, dim.DimensionLinePoint.X);
-                Pair(sb, 20, dim.DimensionLinePoint.Y);
-                Pair(sb, 30, 0.0);
-                Pair(sb, 13, dim.Point1.X);
-                Pair(sb, 23, dim.Point1.Y);
-                Pair(sb, 33, 0.0);
-                Pair(sb, 14, dim.Point2.X);
-                Pair(sb, 24, dim.Point2.Y);
-                Pair(sb, 34, 0.0);
-                Pair(sb, 70, dimType.ToString(CultureInfo.InvariantCulture));
-                Pair(sb, 50, dimAngle);
-                Pair(sb, 40, dim.TextHeight);
-                Pair(sb, 42, dim.MeasuredDistance);
-                Pair(sb, 1, dim.FormattedText);
-                break;
-            }
+                    Pair(sb, 0, "DIMENSION");
+                    WriteCommonEntityProps(sb, dim);
+                    Pair(sb, 10, dim.DimensionLinePoint.X);
+                    Pair(sb, 20, dim.DimensionLinePoint.Y);
+                    Pair(sb, 30, 0.0);
+                    Pair(sb, 13, dim.Point1.X);
+                    Pair(sb, 23, dim.Point1.Y);
+                    Pair(sb, 33, 0.0);
+                    Pair(sb, 14, dim.Point2.X);
+                    Pair(sb, 24, dim.Point2.Y);
+                    Pair(sb, 34, 0.0);
+                    Pair(sb, 70, dimType.ToString(CultureInfo.InvariantCulture));
+                    Pair(sb, 50, dimAngle);
+                    Pair(sb, 40, dim.TextHeight);
+                    Pair(sb, 42, dim.MeasuredDistance);
+                    Pair(sb, 1, dim.FormattedText);
+                    break;
+                }
 
             case HatchEntity hatch:
                 WriteHatchEntity(sb, hatch);

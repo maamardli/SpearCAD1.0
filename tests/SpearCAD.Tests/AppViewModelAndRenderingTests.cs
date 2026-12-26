@@ -1,4 +1,3 @@
-using System.Windows.Media;
 using SpearCAD.App.Dialogs;
 using SpearCAD.App.Rendering;
 using SpearCAD.App.ViewModels;
@@ -6,6 +5,7 @@ using SpearCAD.Core.Commands;
 using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
+using System.Windows.Media;
 using Xunit;
 
 namespace SpearCAD.Tests;

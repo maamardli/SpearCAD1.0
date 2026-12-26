@@ -1,5 +1,5 @@
-using System.Text.Json.Serialization;
 using SpearCAD.Core.Geometry;
+using System.Text.Json.Serialization;
 
 namespace SpearCAD.Core.Entities;
 
@@ -100,53 +100,53 @@ public sealed class ArcEntity : CadEntity
         switch (gripIndex)
         {
             case 0: // Adjust StartAngle while preserving EndAngle and sweep direction
-            {
-                Vector2D v = newPosition - Center;
-                if (v.Length <= 1e-9) return;
-
-                double endAngle = EndAngle;
-                double newStart = GeometryMath.NormalizeAngle(v.Angle);
-                bool wasClockwise = SweepAngle < 0.0;
-
-                double newSweep = wasClockwise
-                    ? -GeometryMath.NormalizeAngle(newStart - endAngle)
-                    : GeometryMath.NormalizeAngle(endAngle - newStart);
-
-                if (Math.Abs(newSweep) < 1e-4)
                 {
-                    return;
-                }
+                    Vector2D v = newPosition - Center;
+                    if (v.Length <= 1e-9) return;
 
-                StartAngle = newStart;
-                SweepAngle = newSweep;
-                break;
-            }
+                    double endAngle = EndAngle;
+                    double newStart = GeometryMath.NormalizeAngle(v.Angle);
+                    bool wasClockwise = SweepAngle < 0.0;
+
+                    double newSweep = wasClockwise
+                        ? -GeometryMath.NormalizeAngle(newStart - endAngle)
+                        : GeometryMath.NormalizeAngle(endAngle - newStart);
+
+                    if (Math.Abs(newSweep) < 1e-4)
+                    {
+                        return;
+                    }
+
+                    StartAngle = newStart;
+                    SweepAngle = newSweep;
+                    break;
+                }
 
             case 1: // Midpoint grip updates Radius
                 Radius = Math.Max(1e-6, newPosition.DistanceTo(Center));
                 break;
 
             case 2: // EndPoint grip updates SweepAngle while preserving sweep direction
-            {
-                Vector2D v = newPosition - Center;
-                if (v.Length <= 1e-9) return;
-
-                double newEnd = GeometryMath.NormalizeAngle(v.Angle);
-                double normStart = GeometryMath.NormalizeAngle(StartAngle);
-                bool wasClockwise = SweepAngle < 0.0;
-
-                double newSweep = wasClockwise
-                    ? -GeometryMath.NormalizeAngle(normStart - newEnd)
-                    : GeometryMath.NormalizeAngle(newEnd - normStart);
-
-                if (Math.Abs(newSweep) < 1e-4)
                 {
-                    return;
-                }
+                    Vector2D v = newPosition - Center;
+                    if (v.Length <= 1e-9) return;
 
-                SweepAngle = newSweep;
-                break;
-            }
+                    double newEnd = GeometryMath.NormalizeAngle(v.Angle);
+                    double normStart = GeometryMath.NormalizeAngle(StartAngle);
+                    bool wasClockwise = SweepAngle < 0.0;
+
+                    double newSweep = wasClockwise
+                        ? -GeometryMath.NormalizeAngle(normStart - newEnd)
+                        : GeometryMath.NormalizeAngle(newEnd - normStart);
+
+                    if (Math.Abs(newSweep) < 1e-4)
+                    {
+                        return;
+                    }
+
+                    SweepAngle = newSweep;
+                    break;
+                }
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(gripIndex));

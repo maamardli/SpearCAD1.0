@@ -1,5 +1,5 @@
-using System.Windows.Input;
 using SpearCAD.Core.Geometry;
+using System.Windows.Input;
 
 namespace SpearCAD.App.Tools;
 

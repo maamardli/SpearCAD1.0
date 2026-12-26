@@ -316,22 +316,22 @@ public static class SnapEngine
                 break;
 
             case DimensionEntity dim:
-            {
-                DimensionLayout layout = dim.ComputeLayout();
-                if ((enabledSnaps & SnapType.Endpoint) != 0)
                 {
-                    ConsiderCandidate(dim.Point1, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
-                    ConsiderCandidate(dim.Point2, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
-                    ConsiderCandidate(layout.DimStart, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
-                    ConsiderCandidate(layout.DimEnd, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
-                }
+                    DimensionLayout layout = dim.ComputeLayout();
+                    if ((enabledSnaps & SnapType.Endpoint) != 0)
+                    {
+                        ConsiderCandidate(dim.Point1, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(dim.Point2, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(layout.DimStart, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
+                        ConsiderCandidate(layout.DimEnd, SnapType.Endpoint, rawWorldPoint, aperture, ref best);
+                    }
 
-                if ((enabledSnaps & SnapType.Midpoint) != 0)
-                {
-                    ConsiderCandidate(layout.DimStart.MidpointTo(layout.DimEnd), SnapType.Midpoint, rawWorldPoint, aperture, ref best);
+                    if ((enabledSnaps & SnapType.Midpoint) != 0)
+                    {
+                        ConsiderCandidate(layout.DimStart.MidpointTo(layout.DimEnd), SnapType.Midpoint, rawWorldPoint, aperture, ref best);
+                    }
+                    break;
                 }
-                break;
-            }
 
             case TextEntity text:
                 if ((enabledSnaps & SnapType.Endpoint) != 0)

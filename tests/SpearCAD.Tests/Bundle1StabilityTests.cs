@@ -1,4 +1,3 @@
-using System.Text.Json;
 using SpearCAD.App.Controls;
 using SpearCAD.App.Tools;
 using SpearCAD.App.ViewModels;
@@ -8,6 +7,7 @@ using SpearCAD.Core.Entities;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Layers;
 using SpearCAD.Core.Serialization;
+using System.Text.Json;
 using Xunit;
 
 namespace SpearCAD.Tests;

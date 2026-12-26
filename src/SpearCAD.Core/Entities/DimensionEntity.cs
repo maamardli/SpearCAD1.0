@@ -1,6 +1,6 @@
+using SpearCAD.Core.Geometry;
 using System.Globalization;
 using System.Text.Json.Serialization;
-using SpearCAD.Core.Geometry;
 
 namespace SpearCAD.Core.Entities;
 
@@ -101,15 +101,15 @@ public sealed class DimensionEntity : CadEntity
                 break;
 
             default:
-            {
-                Vector2D v = Point2 - Point1;
-                Vector2D u = v.Length > 1e-9 ? v.Normalized() : Vector2D.UnitX;
-                Vector2D n = u.Perpendicular();
-                double offset = (DimensionLinePoint - Point1).Dot(n);
-                d1 = Point1 + n * offset;
-                d2 = Point2 + n * offset;
-                break;
-            }
+                {
+                    Vector2D v = Point2 - Point1;
+                    Vector2D u = v.Length > 1e-9 ? v.Normalized() : Vector2D.UnitX;
+                    Vector2D n = u.Perpendicular();
+                    double offset = (DimensionLinePoint - Point1).Dot(n);
+                    d1 = Point1 + n * offset;
+                    d2 = Point2 + n * offset;
+                    break;
+                }
         }
 
         double measured = d1.DistanceTo(d2);

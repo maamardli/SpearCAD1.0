@@ -595,110 +595,110 @@ public sealed class CadCanvasRenderer : IDisposable
         switch (entity)
         {
             case LineEntity line:
-            {
-                Point2D p1 = w2s.Transform(line.Start);
-                Point2D p2 = w2s.Transform(line.End);
-                canvas.DrawLine((float)p1.X, (float)p1.Y, (float)p2.X, (float)p2.Y, paint);
-                break;
-            }
+                {
+                    Point2D p1 = w2s.Transform(line.Start);
+                    Point2D p2 = w2s.Transform(line.End);
+                    canvas.DrawLine((float)p1.X, (float)p1.Y, (float)p2.X, (float)p2.Y, paint);
+                    break;
+                }
 
             case RectangleEntity rect:
-            {
-                Point2D tl = w2s.Transform(rect.TopLeft);
-                Point2D br = w2s.Transform(rect.BottomRight);
-                var skRect = SKRect.Create(
-                    (float)tl.X,
-                    (float)tl.Y,
-                    (float)(br.X - tl.X),
-                    (float)(br.Y - tl.Y));
-                canvas.DrawRect(skRect, paint);
-                break;
-            }
+                {
+                    Point2D tl = w2s.Transform(rect.TopLeft);
+                    Point2D br = w2s.Transform(rect.BottomRight);
+                    var skRect = SKRect.Create(
+                        (float)tl.X,
+                        (float)tl.Y,
+                        (float)(br.X - tl.X),
+                        (float)(br.Y - tl.Y));
+                    canvas.DrawRect(skRect, paint);
+                    break;
+                }
 
             case PolylineEntity poly:
-            {
-                if (poly.Vertices.Count == 0)
                 {
+                    if (poly.Vertices.Count == 0)
+                    {
+                        break;
+                    }
+
+                    if (poly.Vertices.Count == 1)
+                    {
+                        Point2D sp = w2s.Transform(poly.Vertices[0]);
+                        canvas.DrawCircle((float)sp.X, (float)sp.Y, 2f, paint);
+                        break;
+                    }
+
+                    using var pathBuilder = new SKPathBuilder();
+                    Point2D first = w2s.Transform(poly.Vertices[0]);
+                    pathBuilder.MoveTo((float)first.X, (float)first.Y);
+
+                    for (int i = 1; i < poly.Vertices.Count; i++)
+                    {
+                        Point2D next = w2s.Transform(poly.Vertices[i]);
+                        pathBuilder.LineTo((float)next.X, (float)next.Y);
+                    }
+
+                    if (poly.IsClosed && poly.Vertices.Count >= 3)
+                    {
+                        pathBuilder.Close();
+                    }
+
+                    using var path = pathBuilder.Detach();
+                    canvas.DrawPath(path, paint);
                     break;
                 }
-
-                if (poly.Vertices.Count == 1)
-                {
-                    Point2D sp = w2s.Transform(poly.Vertices[0]);
-                    canvas.DrawCircle((float)sp.X, (float)sp.Y, 2f, paint);
-                    break;
-                }
-
-                using var pathBuilder = new SKPathBuilder();
-                Point2D first = w2s.Transform(poly.Vertices[0]);
-                pathBuilder.MoveTo((float)first.X, (float)first.Y);
-
-                for (int i = 1; i < poly.Vertices.Count; i++)
-                {
-                    Point2D next = w2s.Transform(poly.Vertices[i]);
-                    pathBuilder.LineTo((float)next.X, (float)next.Y);
-                }
-
-                if (poly.IsClosed && poly.Vertices.Count >= 3)
-                {
-                    pathBuilder.Close();
-                }
-
-                using var path = pathBuilder.Detach();
-                canvas.DrawPath(path, paint);
-                break;
-            }
 
             case CircleEntity circle:
-            {
-                Point2D sc = w2s.Transform(circle.Center);
-                float sr = (float)(circle.Radius * camera.Zoom);
-                if (sr > 0.1f)
                 {
-                    canvas.DrawCircle((float)sc.X, (float)sc.Y, sr, paint);
-                }
-                break;
-            }
-
-            case ArcEntity arc:
-            {
-                float sr = (float)(arc.Radius * camera.Zoom);
-                if (sr <= 0.1f)
-                {
+                    Point2D sc = w2s.Transform(circle.Center);
+                    float sr = (float)(circle.Radius * camera.Zoom);
+                    if (sr > 0.1f)
+                    {
+                        canvas.DrawCircle((float)sc.X, (float)sc.Y, sr, paint);
+                    }
                     break;
                 }
 
-                Point2D sc = w2s.Transform(arc.Center);
-                var oval = new SKRect(
-                    (float)sc.X - sr,
-                    (float)sc.Y - sr,
-                    (float)sc.X + sr,
-                    (float)sc.Y + sr);
+            case ArcEntity arc:
+                {
+                    float sr = (float)(arc.Radius * camera.Zoom);
+                    if (sr <= 0.1f)
+                    {
+                        break;
+                    }
 
-                // World angles are CCW in Y-up space; SkiaSharp angles are CW in Y-down screen space.
-                float startDeg = (float)(-GeometryMath.RadiansToDegrees(arc.StartAngle));
-                float sweepDeg = (float)(-GeometryMath.RadiansToDegrees(arc.SweepAngle));
-                canvas.DrawArc(oval, startDeg, sweepDeg, false, paint);
-                break;
-            }
+                    Point2D sc = w2s.Transform(arc.Center);
+                    var oval = new SKRect(
+                        (float)sc.X - sr,
+                        (float)sc.Y - sr,
+                        (float)sc.X + sr,
+                        (float)sc.Y + sr);
+
+                    // World angles are CCW in Y-up space; SkiaSharp angles are CW in Y-down screen space.
+                    float startDeg = (float)(-GeometryMath.RadiansToDegrees(arc.StartAngle));
+                    float sweepDeg = (float)(-GeometryMath.RadiansToDegrees(arc.SweepAngle));
+                    canvas.DrawArc(oval, startDeg, sweepDeg, false, paint);
+                    break;
+                }
 
             case DimensionEntity dim:
-            {
-                DrawDimensionEntity(canvas, dim, camera, paint, drawTextContent, isExport);
-                break;
-            }
+                {
+                    DrawDimensionEntity(canvas, dim, camera, paint, drawTextContent, isExport);
+                    break;
+                }
 
             case TextEntity text when drawTextContent:
-            {
-                DrawTextEntity(canvas, text, camera, paint.Color);
-                break;
-            }
+                {
+                    DrawTextEntity(canvas, text, camera, paint.Color);
+                    break;
+                }
 
             case HatchEntity hatch:
-            {
-                DrawHatchEntity(canvas, hatch, camera, paint, drawTextContent, isPreview, isExport);
-                break;
-            }
+                {
+                    DrawHatchEntity(canvas, hatch, camera, paint, drawTextContent, isPreview, isExport);
+                    break;
+                }
         }
     }
 
@@ -1365,33 +1365,33 @@ public sealed class CadCanvasRenderer : IDisposable
                 break;
 
             case SnapType.Midpoint:
-            {
-                using var triBuilder = new SKPathBuilder();
-                triBuilder.MoveTo(x, y - r - 1f);
-                triBuilder.LineTo(x + r + 1f, y + r);
-                triBuilder.LineTo(x - r - 1f, y + r);
-                triBuilder.Close();
-                using var tri = triBuilder.Detach();
-                canvas.DrawPath(tri, _strokePaint);
-                break;
-            }
+                {
+                    using var triBuilder = new SKPathBuilder();
+                    triBuilder.MoveTo(x, y - r - 1f);
+                    triBuilder.LineTo(x + r + 1f, y + r);
+                    triBuilder.LineTo(x - r - 1f, y + r);
+                    triBuilder.Close();
+                    using var tri = triBuilder.Detach();
+                    canvas.DrawPath(tri, _strokePaint);
+                    break;
+                }
 
             case SnapType.Center:
                 canvas.DrawCircle(x, y, r, _strokePaint);
                 break;
 
             case SnapType.Quadrant:
-            {
-                using var diamondBuilder = new SKPathBuilder();
-                diamondBuilder.MoveTo(x, y - r - 1.5f);
-                diamondBuilder.LineTo(x + r + 1.5f, y);
-                diamondBuilder.LineTo(x, y + r + 1.5f);
-                diamondBuilder.LineTo(x - r - 1.5f, y);
-                diamondBuilder.Close();
-                using var diamond = diamondBuilder.Detach();
-                canvas.DrawPath(diamond, _strokePaint);
-                break;
-            }
+                {
+                    using var diamondBuilder = new SKPathBuilder();
+                    diamondBuilder.MoveTo(x, y - r - 1.5f);
+                    diamondBuilder.LineTo(x + r + 1.5f, y);
+                    diamondBuilder.LineTo(x, y + r + 1.5f);
+                    diamondBuilder.LineTo(x - r - 1.5f, y);
+                    diamondBuilder.Close();
+                    using var diamond = diamondBuilder.Detach();
+                    canvas.DrawPath(diamond, _strokePaint);
+                    break;
+                }
 
             case SnapType.Intersection:
                 canvas.DrawLine(x - r, y - r, x + r, y + r, _strokePaint);

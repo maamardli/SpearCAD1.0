@@ -1,7 +1,7 @@
-using System.Windows.Input;
 using SpearCAD.Core.Commands;
 using SpearCAD.Core.Geometry;
 using SpearCAD.Core.Modify;
+using System.Windows.Input;
 
 namespace SpearCAD.App.Tools;
 
