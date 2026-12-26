@@ -707,9 +707,13 @@ public sealed class TextShapingService : IDisposable
         foreach (string family in candidates)
         {
             SKTypeface? candidate = SKTypeface.FromFamilyName(family);
-            if (candidate is not null && candidate.ContainsGlyph('غ'))
+            if (candidate is not null)
             {
-                return (candidate, true);
+                using var probeFont = new SKFont(candidate);
+                if (probeFont.ContainsGlyph('غ'))
+                {
+                    return (candidate, true);
+                }
             }
 
             candidate?.Dispose();

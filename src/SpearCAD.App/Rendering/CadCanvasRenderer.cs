@@ -310,10 +310,10 @@ public sealed class CadCanvasRenderer : IDisposable
             canvas.DrawCircle(ox, oy, 4f, _strokePaint);
 
             _textPaint.Color = XAxisColor;
-            canvas.DrawShapedText(_textShaper.Shaper, "X", ox + 14f, oy - 6f, _labelFont, _textPaint);
+            canvas.DrawShapedText(_textShaper.Shaper, "X", ox + 14f, oy - 6f, SKTextAlign.Left, _labelFont, _textPaint);
 
             _textPaint.Color = YAxisColor;
-            canvas.DrawShapedText(_textShaper.Shaper, "Y", ox + 6f, oy - 14f, _labelFont, _textPaint);
+            canvas.DrawShapedText(_textShaper.Shaper, "Y", ox + 6f, oy - 14f, SKTextAlign.Left, _labelFont, _textPaint);
         }
     }
 
@@ -563,15 +563,16 @@ public sealed class CadCanvasRenderer : IDisposable
         }
 
         IReadOnlyList<Point2D> corners = text.GetBoundingCorners();
-        using var path = new SKPath();
+        using var pathBuilder = new SKPathBuilder();
         Point2D p0 = camera.WorldToScreen.Transform(corners[0]);
-        path.MoveTo((float)p0.X, (float)p0.Y);
+        pathBuilder.MoveTo((float)p0.X, (float)p0.Y);
         for (int i = 1; i < corners.Count; i++)
         {
             Point2D pi = camera.WorldToScreen.Transform(corners[i]);
-            path.LineTo((float)pi.X, (float)pi.Y);
+            pathBuilder.LineTo((float)pi.X, (float)pi.Y);
         }
-        path.Close();
+        pathBuilder.Close();
+        using var path = pathBuilder.Detach();
 
         _strokePaint.Color = WindowBorderColor;
         _strokePaint.StrokeWidth = 1.5f;
@@ -628,21 +629,22 @@ public sealed class CadCanvasRenderer : IDisposable
                     break;
                 }
 
-                using var path = new SKPath();
+                using var pathBuilder = new SKPathBuilder();
                 Point2D first = w2s.Transform(poly.Vertices[0]);
-                path.MoveTo((float)first.X, (float)first.Y);
+                pathBuilder.MoveTo((float)first.X, (float)first.Y);
 
                 for (int i = 1; i < poly.Vertices.Count; i++)
                 {
                     Point2D next = w2s.Transform(poly.Vertices[i]);
-                    path.LineTo((float)next.X, (float)next.Y);
+                    pathBuilder.LineTo((float)next.X, (float)next.Y);
                 }
 
                 if (poly.IsClosed && poly.Vertices.Count >= 3)
                 {
-                    path.Close();
+                    pathBuilder.Close();
                 }
 
+                using var path = pathBuilder.Detach();
                 canvas.DrawPath(path, paint);
                 break;
             }
@@ -710,7 +712,7 @@ public sealed class CadCanvasRenderer : IDisposable
         bool isExport)
     {
         Matrix2D w2s = camera.WorldToScreen;
-        using var boundaryPath = new SKPath();
+        using var boundaryBuilder = new SKPathBuilder();
 
         if (hatch.IsCircular)
         {
@@ -721,7 +723,7 @@ public sealed class CadCanvasRenderer : IDisposable
             }
 
             Point2D sc = w2s.Transform(hatch.CircleCenter!.Value);
-            boundaryPath.AddCircle((float)sc.X, (float)sc.Y, sr);
+            boundaryBuilder.AddCircle((float)sc.X, (float)sc.Y, sr);
         }
         else
         {
@@ -731,14 +733,16 @@ public sealed class CadCanvasRenderer : IDisposable
             }
 
             Point2D first = w2s.Transform(hatch.BoundaryVertices[0]);
-            boundaryPath.MoveTo((float)first.X, (float)first.Y);
+            boundaryBuilder.MoveTo((float)first.X, (float)first.Y);
             for (int i = 1; i < hatch.BoundaryVertices.Count; i++)
             {
                 Point2D next = w2s.Transform(hatch.BoundaryVertices[i]);
-                boundaryPath.LineTo((float)next.X, (float)next.Y);
+                boundaryBuilder.LineTo((float)next.X, (float)next.Y);
             }
-            boundaryPath.Close();
+            boundaryBuilder.Close();
         }
+
+        using var boundaryPath = boundaryBuilder.Detach();
 
         if (!drawTextContent)
         {
@@ -1108,7 +1112,7 @@ public sealed class CadCanvasRenderer : IDisposable
         paint.PathEffect = null;
 
         Matrix2D w2s = camera.WorldToScreen;
-        using var path = new SKPath();
+        using var pathBuilder = new SKPathBuilder();
 
         for (int row = rowStart; row <= rowEnd; row++)
         {
@@ -1126,15 +1130,15 @@ public sealed class CadCanvasRenderer : IDisposable
 
                 if (!started)
                 {
-                    path.MoveTo((float)pStart.X, (float)pStart.Y);
+                    pathBuilder.MoveTo((float)pStart.X, (float)pStart.Y);
                     started = true;
                 }
                 else
                 {
-                    path.LineTo((float)pStart.X, (float)pStart.Y);
+                    pathBuilder.LineTo((float)pStart.X, (float)pStart.Y);
                 }
 
-                path.LineTo((float)pEnd.X, (float)pEnd.Y);
+                pathBuilder.LineTo((float)pEnd.X, (float)pEnd.Y);
 
                 double arcCenterU = x + loopR * 0.25 + loopR;
                 double arcCenterN = goingUp ? hiN : loN;
@@ -1146,7 +1150,7 @@ public sealed class CadCanvasRenderer : IDisposable
                     double pu = arcCenterU + Math.Cos(ang) * loopR;
                     double pn = arcCenterN + Math.Sin(ang) * loopR;
                     Point2D sp = w2s.Transform(Point2D.Zero + u * pu + n * pn);
-                    path.LineTo((float)sp.X, (float)sp.Y);
+                    pathBuilder.LineTo((float)sp.X, (float)sp.Y);
                 }
 
                 x += halfStep + loopR * 0.5;
@@ -1154,6 +1158,7 @@ public sealed class CadCanvasRenderer : IDisposable
             }
         }
 
+        using var path = pathBuilder.Detach();
         canvas.DrawPath(path, paint);
 
         paint.StrokeWidth = origWidth;
@@ -1361,11 +1366,12 @@ public sealed class CadCanvasRenderer : IDisposable
 
             case SnapType.Midpoint:
             {
-                using var tri = new SKPath();
-                tri.MoveTo(x, y - r - 1f);
-                tri.LineTo(x + r + 1f, y + r);
-                tri.LineTo(x - r - 1f, y + r);
-                tri.Close();
+                using var triBuilder = new SKPathBuilder();
+                triBuilder.MoveTo(x, y - r - 1f);
+                triBuilder.LineTo(x + r + 1f, y + r);
+                triBuilder.LineTo(x - r - 1f, y + r);
+                triBuilder.Close();
+                using var tri = triBuilder.Detach();
                 canvas.DrawPath(tri, _strokePaint);
                 break;
             }
@@ -1376,12 +1382,13 @@ public sealed class CadCanvasRenderer : IDisposable
 
             case SnapType.Quadrant:
             {
-                using var diamond = new SKPath();
-                diamond.MoveTo(x, y - r - 1.5f);
-                diamond.LineTo(x + r + 1.5f, y);
-                diamond.LineTo(x, y + r + 1.5f);
-                diamond.LineTo(x - r - 1.5f, y);
-                diamond.Close();
+                using var diamondBuilder = new SKPathBuilder();
+                diamondBuilder.MoveTo(x, y - r - 1.5f);
+                diamondBuilder.LineTo(x + r + 1.5f, y);
+                diamondBuilder.LineTo(x, y + r + 1.5f);
+                diamondBuilder.LineTo(x - r - 1.5f, y);
+                diamondBuilder.Close();
+                using var diamond = diamondBuilder.Detach();
                 canvas.DrawPath(diamond, _strokePaint);
                 break;
             }
