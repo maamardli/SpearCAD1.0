@@ -1,0 +1,16 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "C#: SpearCAD.App [SpearCAD.App]",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "C:\\Users\\Maamar Dliouah - Old\\source\\repos\\SpearCAD\\src\\SpearCAD.App\\SpearCAD.App.csproj",
+            "launchProfileName": "SpearCAD.App",
+            "launchConfigurationId": "SpearCAD.App"
+        }
+    ]
+}
